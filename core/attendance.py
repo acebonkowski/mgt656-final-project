@@ -13,9 +13,13 @@ def exclude_not_going(events, user):
     """Hide the events `user` marked "Not going" (search, map pins, AI results)."""
     if user is None or not user.is_authenticated:
         return events
-    return events.exclude(
-        attendances__user=user, attendances__status=EventAttendance.Status.NOT_GOING
-    )
+    # Subquery so both conditions must hold on the SAME attendance row; a
+    # two-condition exclude() across a multi-valued relation matches them
+    # independently (any user's "Not going" plus this user's any answer).
+    hidden = EventAttendance.objects.filter(
+        user=user, status=EventAttendance.Status.NOT_GOING
+    ).values("event_id")
+    return events.exclude(pk__in=hidden)
 
 
 def upcoming_events(user, now=None):
