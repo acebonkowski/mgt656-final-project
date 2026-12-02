@@ -313,8 +313,7 @@
         markerElement.setAttribute("aria-label", place.kind + ": " + place.name);
         var symbol = document.createElement("span");
         symbol.className = "poi-marker-symbol";
-        symbol.textContent = place.kind === "yale" ? "🏛️" :
-          (place.kind === "restaurant" ? "🍴" : "🍸");
+        symbol.textContent = "🏛️";  // Yale facilities only (#113)
         markerElement.appendChild(symbol);
 
         var popup = new window.maplibregl.Popup({ offset: 18 });
