@@ -47,21 +47,9 @@ body {
   max-width: 28rem;
   margin-top: 8vh;
   padding: 2rem 1.25rem;
-  /* Solid where backdrop-filter is unsupported; glass below (#79). */
-  background: var(--card);
-  border: 1px solid rgba(230, 236, 245, 0.18);
   border-radius: 1rem;
-  box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, 0.35);
-}
-
-/* Dark glass (#79), like the map's search panel (#65): translucent and
-   blurred, over a soft glow so the blur has something to show. */
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .auth-card {
-    background: rgba(18, 27, 46, 0.55);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    backdrop-filter: blur(16px) saturate(140%);
-  }
+  /* Surface comes from the shared .glass class in theme.css (#110), over the
+     page's soft glow so the blur has something to show. */
 }
 
 h1 {
