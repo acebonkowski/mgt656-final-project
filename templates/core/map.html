@@ -72,9 +72,11 @@
                 </button>
               </div>
             </div>
-            <div id="event-image-loading" class="image-loading" role="status" hidden>
-              <span class="spinner" aria-hidden="true"></span> Generating image…
+            {# Only the spinner shows (#124); the live region below announces it. #}
+            <div id="event-image-loading" class="image-loading" hidden>
+              <span class="spinner" aria-hidden="true"></span>
             </div>
+            <span id="event-image-status" class="visually-hidden" role="status" aria-live="polite"></span>
             <div id="event-image-sources" class="image-sources" role="group" aria-label="Image source" hidden>
               <label>Gallery<input id="event-image-gallery" type="file" accept="image/png,image/jpeg,image/heic,image/heif"></label>
               <button id="event-image-ai" type="button">Generate</button>
@@ -132,7 +134,7 @@
   {% if map_enabled %}{% include "core/_map_provider.html" %}{% endif %}
   <script src="{% static 'core/time12.js' %}?v=time12-67"></script>
   <script src="{% static 'core/event_form.js' %}?v=form-70"></script>
-  <script src="{% static 'core/map.js' %}?v=ui-79"></script>
+  <script src="{% static 'core/map.js' %}?v=generating-124"></script>
   <script src="{% static 'core/search.js' %}?v=search-37"></script>
   <script src="{% static 'core/going.js' %}?v=going-84"></script>
   <script src="{% static 'core/favorites.js' %}"></script>
