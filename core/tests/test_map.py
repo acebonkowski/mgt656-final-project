@@ -79,10 +79,8 @@ class MapScreenTests(TestCase):
         places = response.context["map_config"]["places"]
         self.assertEqual(places, YALE_AREA_PLACES)
         self.assertTrue(any("Yale School of Management" in place["name"] for place in places))
-        self.assertEqual(
-            {place["kind"] for place in places},
-            {"yale", "restaurant", "bar"},
-        )
+        # Only Yale facilities: no restaurants or bars on the map (#113).
+        self.assertEqual({place["kind"] for place in places}, {"yale"})
 
     def test_local_tiles_enable_map_without_a_provider_key(self):
         response = self.client.get("/map/")
@@ -640,14 +638,16 @@ class MapProviderScriptTests(TestCase):
         self.assertIn("@media (min-width: 768px)", css)
         self.assertIn("@media (min-width: 1280px)", css)
 
-    def test_map_provider_renders_category_icons_and_place_popups(self):
+    def test_map_provider_renders_yale_icons_and_place_popups(self):
         path = finders.find("core/map_provider.js")
         with open(path, encoding="utf-8") as f:
             source = f.read()
         self.assertIn("(config.places || []).forEach", source)
         self.assertIn("poi-marker--", source)
-        self.assertIn('place.kind === "yale"', source)
-        self.assertIn('place.kind === "restaurant"', source)
+        self.assertIn('symbol.textContent = "🏛️"', source)
+        # No restaurant or bar icons (#113).
+        self.assertNotIn("🍴", source)
+        self.assertNotIn("🍸", source)
         self.assertIn(".setPopup(popup)", source)
 
     def test_place_legend_explains_each_icon(self):
@@ -656,8 +656,13 @@ class MapProviderScriptTests(TestCase):
         response = self.client.get("/map/")
         self.assertContains(response, 'aria-label="Map place legend"')
         self.assertContains(response, "Yale facilities")
-        self.assertContains(response, "Restaurants")
-        self.assertContains(response, "Bars")
+        # Restaurants and bars are gone from the map and the legend (#113).
+        self.assertNotContains(response, "Restaurants")
+        self.assertNotContains(response, "Bars")
+        self.assertNotContains(response, "poi-marker--restaurant")
+        self.assertNotContains(response, "poi-marker--bar")
+        self.assertNotContains(response, "BAR New Haven")
+        self.assertNotContains(response, "Toad&#x27;s Place")
 
 
 @override_settings(MAP_API_KEY=FAKE_KEY)
