@@ -60,13 +60,13 @@
 .friends-secondary { border: 1px solid rgba(230, 236, 245, .35); background: transparent; color: var(--map-text); }
 .friends-secondary:disabled { opacity: .5; cursor: not-allowed; }
 
-.person-list { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .6rem; }
+.person-list { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: var(--space-row-gap); }
 .person-row {
   display: flex;
   align-items: center;
   gap: .75rem;
   margin-top: .75rem;
-  padding: .7rem .8rem;
+  padding: var(--space-row-pad);
   border: 1px solid rgba(230, 236, 245, .15);
   border-radius: .9rem;
   background: #111b2d;

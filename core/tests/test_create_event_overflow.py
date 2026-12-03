@@ -60,4 +60,4 @@ class OverflowStylesheetVersionTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user(username="wide@yale.edu"))
 
     def test_create_dialog_page_loads_the_new_map_css(self):
-        self.assertContains(self.client.get("/map/"), "core/map.css?v=overflow-125")
+        self.assertContains(self.client.get("/map/"), "core/map.css?v=overflow-125-envelope-115")

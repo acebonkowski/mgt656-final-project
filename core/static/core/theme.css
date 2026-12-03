@@ -5,7 +5,11 @@
    Ace's portfolio. Put class="glass" on a panel instead of copying these
    declarations. Components keep their own size, radius and position; .glass
    owns the surface (background, blur, border, shadow). Only this file may use
-   backdrop-filter (a test enforces it). */
+   backdrop-filter (a test enforces it).
+
+   Spacing (#111): shared padding and row gaps, so boxes and lists breathe the
+   same way everywhere. The tokens grow on wider screens by themselves, so
+   components need no media query to use them. */
 
 :root {
   --glass-blur: 28px;
@@ -20,6 +24,17 @@
     inset 0 -1px 0 rgba(255, 255, 255, 0.1);
   --glass-drop: 0 8px 32px rgba(0, 0, 0, 0.5);
   --glass-shadow: var(--glass-highlight), var(--glass-drop);
+
+  --space-panel-pad: 1.25rem;    /* inner padding of glass boxes and cards */
+  --space-row-gap: 0.9rem;       /* gap between rows in a list */
+  --space-row-pad: 0.85rem 1rem; /* padding inside one list row */
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --space-panel-pad: 1.75rem;
+    --space-row-gap: 1rem;
+  }
 }
 
 .glass {

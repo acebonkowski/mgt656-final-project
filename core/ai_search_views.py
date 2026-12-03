@@ -17,7 +17,7 @@ from core import ai_limits, ai_search, llm
 from core.models import AIUsage
 from core.photo_storage import StorageUnavailable
 from core.photo_validation import validate_event_photo
-from core.search_views import event_json
+from core.search_views import events_json
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ def ai_search_view(request):
 
     history = (history + result["history"])[-ai_search.MAX_HISTORY_MESSAGES:]
     request.session[ai_search.HISTORY_SESSION_KEY] = history
-    events = [event_json(event) for event in result["events"]]
+    events = events_json(result["events"], request.user)
     return JsonResponse({
         "reply": result["reply"],
         "filters": result["filters"],
