@@ -150,6 +150,45 @@
     // listener it falls back to the event page.
     var eventClickHandler = null;
 
+    // At most this many avatars on a pin; beyond it only the number (#114).
+    var MAX_PIN_FRIENDS = 3;
+
+    function friendAvatar(person) {
+      var avatar = document.createElement("span");
+      avatar.className = "marker-friend";
+      var initials = document.createElement("span");
+      initials.className = "marker-friend-initials";
+      initials.textContent = person.initials || "?";
+      avatar.appendChild(initials);
+      if (person.photo_url) {
+        var image = document.createElement("img");
+        image.src = person.photo_url;
+        image.alt = "";
+        image.loading = "lazy";
+        // An expired or missing photo falls back to the initials underneath.
+        image.addEventListener("error", function () { image.remove(); });
+        avatar.appendChild(image);
+      }
+      return avatar;
+    }
+
+    function friendsBadge(people, count) {
+      var badge = document.createElement("span");
+      badge.className = "marker-friends";
+      badge.setAttribute("aria-hidden", "true");  // the pin's label says it
+      if (people.length) {
+        var stack = document.createElement("span");
+        stack.className = "marker-friends-avatars";
+        people.forEach(function (person) { stack.appendChild(friendAvatar(person)); });
+        badge.appendChild(stack);
+      }
+      var number = document.createElement("span");
+      number.className = "marker-friends-count";
+      number.textContent = String(count);
+      badge.appendChild(number);
+      return badge;
+    }
+
     function eventMarker(event) {
       if (typeof event.latitude !== "number" || typeof event.longitude !== "number") {
         return null;
@@ -161,16 +200,17 @@
       element.setAttribute("role", "button");
       element.setAttribute("tabindex", "0");
       var label = "Event: " + event.name;
-      // Friends going (#85): a person icon with the count.
+      // Friends going (#85, #114): a lilac pill under the pin with up to 3
+      // overlapping avatars and the count.
       var friendsGoing = Number(event.friends_going) || 0;
       if (friendsGoing > 0) {
-        var badge = document.createElement("span");
-        badge.className = "marker-friends";
-        badge.setAttribute("aria-hidden", "true");
-        badge.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="5"/><path d="M2 23a10 10 0 0 1 20 0Z"/></svg>';
-        badge.appendChild(document.createTextNode(String(friendsGoing)));
-        element.appendChild(badge);
+        var people = (event.friends_going_people || []).slice(0, MAX_PIN_FRIENDS);
+        element.appendChild(friendsBadge(people, friendsGoing));
         label += ", " + friendsGoing + (friendsGoing === 1 ? " friend" : " friends") + " going";
+        if (people.length) {
+          label += ": " + people.map(function (person) { return person.name; }).join(", ");
+          if (friendsGoing > people.length) label += " and " + (friendsGoing - people.length) + " more";
+        }
       }
       element.setAttribute("aria-label", label);
       function open() {
