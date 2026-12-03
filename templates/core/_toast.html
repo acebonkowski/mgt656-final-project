@@ -1,0 +1,15 @@
+{% load toast_tags %}
+{# Success toast (#127), reusable: add a message with extra_tags="toast", e.g. #}
+{# messages.success(request, "Event deleted", extra_tags="toast"), then include this partial with toast.css and toast.js. #}
+{# Message lists on the same page use |without_toasts, so nothing shows twice. #}
+{% with toast_messages=messages|toasts %}{% if toast_messages %}
+  <div class="toast-region" role="status" aria-live="polite">
+    {% for message in toast_messages %}
+      <div class="toast toast--{{ message.level_tag|default:'success' }}" data-toast>
+        <svg class="toast-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span class="toast-text">{{ message }}</span>
+        <button type="button" class="toast-close" aria-label="Dismiss">×</button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}{% endwith %}
