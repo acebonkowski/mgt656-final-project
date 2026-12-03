@@ -73,4 +73,6 @@ class SpacingUsageTests(SimpleTestCase):
     def test_event_page(self):
         self.assert_uses("core/event.css", ".event-main .event-detail", "space-panel-pad")
         self.assert_uses("core/event.css", ".event-join", "space-panel-pad")
-        self.assert_uses("core/event.css", ".event-main .event-detail dt", "space-row-gap")
+        # Since #119 the spacing sits on the detail rows and the headline gap.
+        self.assert_uses("core/event.css", ".event-main .event-heading", "space-row-gap")
+        self.assert_uses("core/map.css", ".event-detail .event-row", "space-row-pad")
