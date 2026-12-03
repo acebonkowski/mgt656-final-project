@@ -820,7 +820,20 @@ span.time12 input.time12-minute {
 }
 
 .event-owner-actions form {
+  display: flex;
   margin: 0;
+}
+
+/* Edit is a link and Delete a button (#126): a button centres its label, a
+   link puts it at the top of its padding box. Centre both the same way so the
+   labels sit on one line. */
+.event-owner-actions a,
+.event-owner-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  line-height: 1.2;
 }
 
 .event-edit-form {
