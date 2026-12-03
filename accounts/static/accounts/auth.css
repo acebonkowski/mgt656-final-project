@@ -144,6 +144,27 @@ input[aria-invalid="true"] {
   display: none !important;
 }
 
+/* Choose / change username (#128): much more room between rows. The tokens
+   come from theme.css (#111) and grow a little on desktop. */
+.username-page,
+.username-form {
+  display: grid;
+  gap: calc(2 * var(--space-row-gap));
+}
+
+.username-field {
+  display: grid;
+  gap: calc(var(--space-row-gap) / 2);
+}
+
+.username-page h1,
+.username-page .hint,
+.username-page .error,
+.username-page label,
+.username-page .primary {
+  margin: 0;
+}
+
 /* Tablets (iPad) and desktop: roomier card. */
 @media (min-width: 768px) {
   .auth-card {

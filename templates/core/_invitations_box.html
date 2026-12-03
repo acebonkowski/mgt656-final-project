@@ -1,9 +1,26 @@
 {% load tz %}
-{# Invitations box on the map (#86). Opens by itself when an invitation has no answer yet. #}
-<details class="invitations-box glass" id="invitations"{% if unanswered_invitations %} open{% endif %}>
+{# Envelope (#115), top left: closed with a counter while an invitation has no answer, open when none. #}
+<button type="button" class="invitations-toggle glass" aria-controls="invitations"
+        aria-expanded="{% if unanswered_invitations %}true{% else %}false{% endif %}"
+        aria-label="Invitations, {% if unanswered_invitations %}{{ unanswered_invitations }}{% else %}None{% endif %} Unanswered"
+        data-envelope="{% if unanswered_invitations %}closed{% else %}open{% endif %}">
+  {% if unanswered_invitations %}
+    <svg class="invitations-envelope" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+    </svg>
+    <span class="friend-request-badge invitations-count" aria-hidden="true">{% if unanswered_invitations > 9 %}9+{% else %}{{ unanswered_invitations }}{% endif %}</span>
+  {% else %}
+    <svg class="invitations-envelope" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9"/><path d="M3 10l9-7 9 7"/><path d="m3 10 9 6 9-6"/>
+    </svg>
+  {% endif %}
+</button>
+{# Invitations box (#86), below the envelope. Shown on load when an invitation has no answer yet. #}
+<details class="invitations-box glass" id="invitations"{% if unanswered_invitations %} open{% else %} hidden{% endif %}>
   <summary>
     <span>Invitations</span>
-    {% if unanswered_invitations %}<span class="friend-request-badge" aria-label="{{ unanswered_invitations }} unanswered invitations">{{ unanswered_invitations }}</span>{% endif %}
   </summary>
   <div class="invitations-body">
     <div class="invitations-head">
