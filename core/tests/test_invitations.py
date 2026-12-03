@@ -53,7 +53,7 @@ class SendTests(InvitationTestCase):
         self.assertEqual([item["event"] for item in items], [self.event])
         html = self.client.get("/map/").content.decode()
         self.assertIn("From Alex: “Want to go together?”", html)
-        self.assertIn('aria-label="1 unanswered invitations"', html)
+        self.assertIn('aria-label="Invitations, 1 Unanswered"', html)
 
     def test_several_friends_at_once(self):
         self.send([self.bea, self.cy])
