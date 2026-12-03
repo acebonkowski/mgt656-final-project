@@ -90,7 +90,9 @@ class StaleLockTests(TestCase):
         from core.event_import import startup
 
         hold_lock("killed-run", timedelta(hours=1))
-        with mock.patch.object(startup, "run_import") as run:
+        # close_old_connections() would close the test's database connection.
+        with mock.patch.object(startup, "close_old_connections"), \
+                mock.patch.object(startup, "run_import") as run:
             startup.background_startup_import()
         run.assert_called_once()
 
