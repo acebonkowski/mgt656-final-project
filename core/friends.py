@@ -17,7 +17,7 @@ from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 
 from accounts import usernames
-from core import resend
+from core import people, resend
 from core.models import Event, EventAttendance, FriendRequest
 from core.visibility import visible_events
 
@@ -283,6 +283,43 @@ def with_friends_going(events, viewer):
         return events.annotate(friends_going=Value(0, output_field=IntegerField()))
     count = _going_friends(viewer, OuterRef(OuterRef("pk"))).annotate(n=_Count(F("pk"))).values("n")
     return events.annotate(friends_going=Coalesce(Subquery(count), 0))
+
+
+PIN_FRIENDS_LIMIT = 3  # avatars on a map pin before only the number shows (#114)
+
+
+def friends_going_people(event_ids, viewer, limit=PIN_FRIENDS_LIMIT):
+    """
+    The first `limit` friends going to each event, for the avatars on map
+    pins (#114): {event_id: [person, ...]}, sorted by name like the event page.
+
+    Same rule as _going_friends() (accepted friends who answered Going or host
+    the event, attendance visibility), in two queries for all events. Callers
+    pass only ids of events the viewer may see (core.visibility).
+    """
+    event_ids = list(event_ids)
+    if viewer is None or not viewer.is_authenticated or not event_ids:
+        return {}
+    friends = friends_of(viewer).filter(attendance_visible_q(viewer))
+    going = {event_id: {} for event_id in event_ids}
+    attendances = EventAttendance.objects.filter(
+        event_id__in=event_ids, status=EventAttendance.Status.GOING, user__in=friends,
+    ).select_related("user__profile")
+    for attendance in attendances:
+        going[attendance.event_id][attendance.user_id] = attendance.user
+    hosted = Event.objects.filter(pk__in=event_ids, creator__in=friends).select_related("creator__profile")
+    for event in hosted:
+        going[event.pk][event.creator_id] = event.creator
+
+    def sort_key(user):
+        profile = getattr(user, "profile", None)
+        return ((profile.display_name if profile else "").lower(), profile.username if profile else "")
+
+    return {
+        event_id: [people.pin_person(user) for user in sorted(users.values(), key=sort_key)[:limit]]
+        for event_id, users in going.items()
+        if users
+    }
 
 
 def friends_going_to(event, viewer):
