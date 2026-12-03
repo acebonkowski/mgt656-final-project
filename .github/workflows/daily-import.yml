@@ -1,0 +1,81 @@
+name: Daily event import
+
+# Calls the import webhook (#33) on staging and production once a day (#156).
+# The import then runs the recurring searches (#37). This replaces the
+# cron-job.org job the README used to describe, so the schedule lives in git.
+#
+# Needs two repo secrets, each the Render-generated AGGREGATOR_TOKEN of that
+# service (Render -> service -> Environment):
+#   AGGREGATOR_TOKEN_STAGING, AGGREGATOR_TOKEN_PRODUCTION
+# Never commit or echo them.
+
+on:
+  schedule:
+    # GitHub cron is UTC only: 23:00 UTC is 18:00 in New Haven on EST
+    # (19:00 on EDT, from mid-March). Scheduled runs can start a few minutes late.
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    name: Import events (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # one environment failing must not skip the other
+      matrix:
+        include:
+          - environment: staging
+            url: https://mgt656-final-project-staging.onrender.com
+            secret: AGGREGATOR_TOKEN_STAGING
+          - environment: production
+            url: https://mgt656-final-project-y89o.onrender.com
+            secret: AGGREGATOR_TOKEN_PRODUCTION
+    env:
+      APP_URL: ${{ matrix.url }}
+      SECRET_NAME: ${{ matrix.secret }}
+      AGGREGATOR_TOKEN: ${{ secrets[matrix.secret] }}
+    steps:
+      - name: Check the token secret is set
+        run: |
+          if [ -z "$AGGREGATOR_TOKEN" ]; then
+            echo "::error::Repo secret $SECRET_NAME is not set."; exit 1
+          fi
+
+      # Free instances sleep when idle; the first request wakes them.
+      - name: Wake the app and wait until healthy
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS -m 60 "$APP_URL/healthz" | grep -q '"database": "ok"'; then
+              echo "App is healthy."; exit 0
+            fi
+            echo "Not ready (attempt $i), retrying in 15s..."; sleep 15
+          done
+          echo "::error::$APP_URL/healthz is not ok."; exit 1
+
+      # Waking the app starts the 7-day startup import, which holds the import
+      # lock. The webhook then answers 202 already_running; retry until this
+      # run is accepted, so the full-window import and saved searches still run.
+      # A run is capped at 300 s (AGGREGATOR_RUN_SECONDS), so 12 minutes is enough.
+      - name: Trigger the import
+        run: |
+          for i in $(seq 1 24); do
+            status=$(curl -sS -m 60 -o response.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $AGGREGATOR_TOKEN" "$APP_URL/internal/import-events/") || status=000
+            body=$(cat response.json 2>/dev/null || true)
+            if [ "$status" = "403" ]; then
+              echo "::error::Webhook refused the token (403). Check $SECRET_NAME matches the service's AGGREGATOR_TOKEN."; exit 1
+            fi
+            if [ "$status" = "202" ] && echo "$body" | grep -q '"accepted"'; then
+              echo "Import accepted: $body"; exit 0
+            fi
+            echo "Not accepted yet (attempt $i, HTTP $status: $body), retrying in 30s..."; sleep 30
+          done
+          echo "::error::The import was never accepted. Check the Render logs for event_import."; exit 1

@@ -259,22 +259,31 @@ Refreshing the page only reads saved events; it does not fetch external feeds.
 Startup importing supplements the daily job below: a server that stays running
 needs the scheduled job to pick up new events without restarting.
 
-### Daily cron-job.org setup
+### Daily import schedule (#156)
 
-Create a free cron-job.org job for each environment to import:
+The workflow [.github/workflows/daily-import.yml](.github/workflows/daily-import.yml)
+calls the webhook on staging and production every day at **23:00 UTC** (18:00 in
+New Haven on EST, 19:00 on EDT; GitHub cron is UTC only, and scheduled runs can
+start a few minutes late). Run it by hand from **Actions → Daily event import →
+Run workflow**.
 
-- URL: `https://<your-service-host>/internal/import-events/`
-- Method: **POST**, no body required.
-- Header: `Authorization: Bearer <the environment's AGGREGATOR_TOKEN>`.
-- Schedule: daily **18:00**, timezone explicitly **America/New_York** (DST-aware).
-- Enable failure notifications. Never put the token in a query string or commit it.
+It needs two repo secrets (**Settings → Secrets and variables → Actions**), each
+the Render-generated `AGGREGATOR_TOKEN` of that service (Render → service →
+Environment): `AGGREGATOR_TOKEN_STAGING` and `AGGREGATOR_TOKEN_PRODUCTION`.
+Never commit them or put them in a query string.
+
+For each environment the workflow wakes the app via `/healthz`, then POSTs to
+`/internal/import-events/` with `Authorization: Bearer <token>`. Waking a sleeping
+instance starts the 7-day startup import, which holds the lock, so the webhook
+first answers `already_running`; the workflow retries every 30 s until it gets
+`accepted` (or fails after 12 minutes). A wrong token (403) or a missing secret
+fails that environment's job, and GitHub emails the failure.
 
 The endpoint returns **403** for missing/wrong credentials and **202** immediately
 for accepted/already-running jobs. Work happens in a background thread. Check
 stdout logs for `event_import start`, per-source progress and `event_import end`
 with imported, rejected duplicate, skipped-past and failure counts. A 202 only
-acknowledges scheduling; it does not certify completion. This repository does
-not provision a cron-job.org account or job automatically.
+acknowledges scheduling; it does not certify completion.
 
 The shared database lock prevents overlapping workers and CLI runs. If a worker
 is killed/redeployed, a lock can remain held. Confirm that worker has stopped,
@@ -293,7 +302,7 @@ not a durable queue; interruptions require rerunning the idempotent job.
 
 After an Ask AI answer, the student can choose to keep looking every day. The
 search is stored per user (`SavedSearch`) as the validated filters the AI used.
-No new cron job is needed: the same 6 PM job above runs the saved searches
+No new cron job is needed: the same daily import workflow above runs the saved searches
 right after the import finishes (a failure there never fails the import). The
 run re-runs each stored search through the normal event search, so it makes no
 AI calls and costs no credits. Events the student marked Not going, events they
