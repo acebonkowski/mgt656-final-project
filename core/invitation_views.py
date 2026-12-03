@@ -19,6 +19,9 @@ from core.models import Event, EventInvitation
 from core.visibility import can_view
 
 
+INVITATION_TABS = ("received", "sent")
+
+
 def _safe_return(request, default):
     target = request.POST.get("return_to", "")
     if target.startswith("/") and not target.startswith("//") and "\\" not in target:
@@ -38,9 +41,17 @@ def invitation_box_context(user):
             "status": status,
             "status_label": invitations.STATUS_LABELS[status],
         })
+    sent_items = [
+        {
+            "event": group["event"],
+            "waiting_on": get_text_list([people.display_name(user) for user in group["recipients"]], "and"),
+        }
+        for group in invitations.open_sent(user)
+    ]
     return {
         "invitation_items": items,
         "unanswered_invitations": sum(1 for item in items if not item["status"]),
+        "sent_items": sent_items,  # Sent mode (#117)
     }
 
 
@@ -102,16 +113,36 @@ def resend_invitation(request, invitation_id):
         messages.error(request, refusal)
     else:
         messages.success(request, "Invitation sent again.")
-    return redirect("invitations")
+    return redirect(reverse("invitations") + "?tab=sent")
 
 
 @login_required
 @never_cache
 @require_GET
 def invitations_page(request):
-    """View All (#86): sent invitations grouped by event, with each friend's answer."""
-    groups = invitations.sent_by_event(request.user)
-    for group in groups:
-        for item in group["items"]:
-            item["person"] = people.person(item["invitation"].recipient)
-    return render(request, "core/invitations.html", {"groups": groups})
+    """
+    View All. Received (#117, the default): invitations for upcoming events
+    you received, with your answer. Sent (?tab=sent, #86): sent invitations
+    grouped by event, with each friend's answer.
+    """
+    tab = request.GET.get("tab")
+    tab = tab if tab in INVITATION_TABS else "received"
+    context = {"tab": tab}
+    if tab == "sent":
+        groups = invitations.sent_by_event(request.user)
+        for group in groups:
+            for item in group["items"]:
+                item["person"] = people.person(item["invitation"].recipient)
+        context["groups"] = groups
+    else:
+        context["received_items"] = [
+            {
+                "invitation": invitation,
+                "event": invitation.event,
+                "person": people.person(invitation.sender),
+                "status": invitation.status or "",
+                "status_label": invitations.STATUS_LABELS[invitation.status or ""],
+            }
+            for invitation in invitations.inbox(request.user)
+        ]
+    return render(request, "core/invitations.html", context)

@@ -33,11 +33,19 @@
     <a class="invitations-view-all" href="{% url 'invitations' %}">View All</a>
   </div>
   <div class="invitations-body" id="invitations-body"{% if not unanswered_invitations %} hidden{% endif %}>
+    {# Received / Sent switch (#117). Each button carries its View All link. #}
+    <div class="invitations-switch" role="group" aria-label="Show Invitations">
+      <button type="button" data-mode="received" aria-pressed="true" aria-controls="invitations-received"
+              data-view-all="{% url 'invitations' %}">Received</button>
+      <button type="button" data-mode="sent" aria-pressed="false" aria-controls="invitations-sent"
+              data-view-all="{% url 'invitations' %}?tab=sent">Sent</button>
+    </div>
     {% if messages %}
       <ul class="invitations-messages" role="status" aria-live="polite">
         {% for message in messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
       </ul>
     {% endif %}
+    <div class="invitations-mode" id="invitations-received">
     {% if invitation_items %}
       <ul class="invitation-list">
         {% for item in invitation_items %}
@@ -64,5 +72,22 @@
     {% else %}
       <p class="invitations-empty">No invitations yet.</p>
     {% endif %}
+    </div>
+    {# Sent (#117): my invitations a friend has not answered yet, one row per event. #}
+    <div class="invitations-mode" id="invitations-sent" hidden>
+    {% if sent_items %}
+      <ul class="invitation-list">
+        {% for item in sent_items %}
+          <li class="invitation invitation--sent">
+            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            <a class="invitation-event" href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
+            <p class="invitation-from">Waiting on {{ item.waiting_on }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="invitations-empty">No open invitations sent.</p>
+    {% endif %}
+    </div>
   </div>
 </section>

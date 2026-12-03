@@ -1232,6 +1232,31 @@ span.time12 input.time12-minute {
 
 .invitations-body { max-height: calc(min(70vh, 34rem) - 44px); overflow-y: auto; padding: 0 var(--space-panel-pad) var(--space-panel-pad); }
 .invitations-body[hidden] { display: none; }
+
+/* Received / Sent switch (#117): one pill, the chosen half lit. */
+.invitations-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  margin: 0 0 var(--space-row-gap);
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.invitations-switch button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--map-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.invitations-switch button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.2); color: var(--map-text); }
+.invitations-mode[hidden] { display: none; }
 .invitations-view-all { margin-left: auto; color: #4da3ff; font-weight: 600; text-decoration: none; }
 .invitations-messages { list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.9rem; }
 .invitations-message--error { color: #f2727f; }
@@ -1282,3 +1307,7 @@ span.time12 input.time12-minute {
 .invitation-badge--not_going { background: #b91c1c; color: #fff; }
 .invitation-reply-message { flex-basis: 100%; margin: 0; text-align: right; color: var(--map-text); font-style: italic; font-size: 0.9rem; }
 .invitation-group h2 a { color: var(--map-text); text-decoration: none; }
+/* View All, Received tab (#117): date above the event name, under the sender. */
+#received-invitations .person-row { flex-wrap: wrap; }
+.invitation-received-event { display: grid; flex-basis: 100%; gap: 0.1rem; margin: 0; color: var(--map-muted); font-size: 0.9rem; }
+.invitation-received-event a { color: var(--map-text); font-weight: 700; text-decoration: none; }

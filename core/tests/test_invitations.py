@@ -116,7 +116,7 @@ class ReplyTests(InvitationTestCase):
     def test_the_reply_and_message_are_visible_to_the_sender(self):
         self.reply(self.invite, "maybe", "if I finish my problem set")
         self.client.force_login(self.alex)
-        response = self.client.get("/invitations/")
+        response = self.client.get("/invitations/?tab=sent")
         [group] = response.context["groups"]
         [item] = group["items"]
         self.assertEqual((item["status"], item["status_label"]), ("maybe", "Maybe"))
@@ -147,7 +147,7 @@ class ReplyTests(InvitationTestCase):
         self.reply(self.invite, "going")
         self.client.post(f"/events/{self.event.pk}/going/", {"status": "not_going"})
         self.client.force_login(self.alex)
-        [item] = self.client.get("/invitations/").context["groups"][0]["items"]
+        [item] = self.client.get("/invitations/?tab=sent").context["groups"][0]["items"]
         self.assertEqual(item["status_label"], "Not going")
 
     def test_only_the_recipient_can_reply(self):
@@ -189,7 +189,7 @@ class ViewAllTests(InvitationTestCase):
         self.send([self.bea, self.cy])
         self.send([self.bea], event=later)
         EventAttendance.objects.create(user=self.cy, event=self.event, status="going")
-        response = self.client.get("/invitations/")
+        response = self.client.get("/invitations/?tab=sent")
         groups = response.context["groups"]
         self.assertEqual([g["event"].name for g in groups], ["Jazz Night", "Late Show"])
         self.assertEqual([(i["person"]["name"], i["status_label"]) for i in groups[0]["items"]],
@@ -202,7 +202,7 @@ class ViewAllTests(InvitationTestCase):
     def test_only_your_own_sent_invitations_are_listed(self):
         self.send([self.bea])
         self.client.force_login(self.bea)
-        self.assertEqual(self.client.get("/invitations/").context["groups"], [])
+        self.assertEqual(self.client.get("/invitations/?tab=sent").context["groups"], [])
 
 
 class ResendTests(InvitationTestCase):
