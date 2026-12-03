@@ -20,7 +20,7 @@
   {% else %}
     <span class="event-brand">Yale Events</span>
   {% endif %}
-  <button id="share-event" class="event-share" type="button"
+  <button id="share-event" class="event-share js-share" type="button"
           data-share-url="{{ share_url }}" data-share-title="{{ event.name }}"
           aria-label="Share This Event" title="Share This Event">
     <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"
@@ -57,7 +57,7 @@
     {# Field order is fixed by #32: image, name + description, category, date & time, location, price, link. #}
     <img class="event-detail-image" src="{{ event.image_url }}" alt=""
          data-fallback="{% static 'core/img/default-event.svg' %}">
-    {% include "core/_favorite_button.html" %}
+    {% if popup %}{% include "core/_favorite_button.html" %}{% endif %}
     {# Headline and subline are one unit (#119), with a larger gap above the detail rows. #}
     <header class="event-heading">
       <h1 id="event-detail-title">{{ event.name }}</h1>
@@ -90,13 +90,34 @@
         <p class="going-status" role="status" aria-live="polite"></p>
       </div>
     {% endif %}
-    {% include "core/_invite_form.html" %}
+    {% if popup %}{% include "core/_invite_form.html" %}{% endif %}
   </article>
 {% if not popup %}
 </main>
 <footer class="event-footer">
-  <a id="save-to-calendar" class="event-calendar-button"
-     href="{% url 'event_calendar' event.pk %}" download>Save to Calendar</a>
+  {# Actions (#118): Calendar (secondary) | Send to a Friend (primary) | heart-only favorite. #}
+  <div class="event-actions">
+    <a id="save-to-calendar" class="event-action event-action--secondary"
+       href="{% url 'event_calendar' event.pk %}" download aria-label="Save to Calendar">
+      <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span>Calendar</span>
+    </a>
+    {% if show_invite %}
+      <button id="send-to-friend" class="event-action event-action--primary" type="button"
+              data-opens="invite-friends-{{ event.pk }}" aria-controls="invite-friends-{{ event.pk }}" aria-expanded="false">
+        Send to a Friend
+      </button>
+    {% else %}
+      {# No invite form (logged out, or the event has ended): share the link instead. #}
+      <button id="send-to-friend" class="event-action event-action--primary js-share" type="button"
+              data-share-url="{{ share_url }}" data-share-title="{{ event.name }}" data-share-status="action-status">
+        Send to a Friend
+      </button>
+    {% endif %}
+    {% include "core/_favorite_button.html" %}
+  </div>
+  <p id="action-status" class="event-action-status" role="status" aria-live="polite"></p>
+  {% include "core/_invite_form.html" %}
   {% if not user.is_authenticated %}
     <section class="event-join" aria-label="Join Yale Events">
       <p>See every event happening around Yale on one map.</p>
