@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>Home · Yale Events</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
-  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=invitations-86">
+  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=envelope-115">
   <link rel="stylesheet" href="{% static 'core/search.css' %}?v=search-37">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
   <link rel="stylesheet" href="{% static 'core/profile_menu.css' %}">
@@ -133,6 +133,8 @@
   {% if map_enabled %}{% include "core/_map_provider.html" %}{% endif %}
   <script src="{% static 'core/time12.js' %}?v=time12-67"></script>
   <script src="{% static 'core/event_form.js' %}?v=form-70"></script>
+  {# Before search.js, which rewrites the URL and drops the #invitation-<id> hash (#115). #}
+  <script src="{% static 'core/invitations.js' %}?v=envelope-115"></script>
   <script src="{% static 'core/map.js' %}?v=generating-124"></script>
   <script src="{% static 'core/search.js' %}?v=search-37"></script>
   <script src="{% static 'core/going.js' %}?v=going-84"></script>
