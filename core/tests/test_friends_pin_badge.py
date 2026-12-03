@@ -150,7 +150,7 @@ class PinBadgeStyleTests(TestCase):
     def badge_css(self):
         css = self.read("core/map.css")
         start = css.index("/* Friends going (#85, #114)")
-        end = css.index('/* "X friends going" on the event page')
+        end = css.index("/* Send to Friend on the event page")  # next section since #120
         return css[start:end]
 
     def test_badge_is_lilac_with_no_yellow(self):
