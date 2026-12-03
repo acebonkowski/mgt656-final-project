@@ -10,6 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from core import geocoding, llm, photo_storage
+from core.event_images import event_image_prompt
 from core.models import Event, EventGeocodeCache
 from core.photo_validation import validate_event_photo
 
@@ -75,7 +76,7 @@ def ai_category(candidate):
 
 
 def generate_event_image(event):
-    data, content_type = llm.generate_image("Create an event title image for: " + event.name)
+    data, content_type = llm.generate_image(event_image_prompt(event.name, event.description))
     data, content_type = validate_event_photo(SimpleUploadedFile("generated", data, content_type=content_type))
     key = f"events/imported/{uuid4().hex}." + ("jpg" if content_type == "image/jpeg" else "png")
     photo_storage.upload(key, data, content_type, bucket=settings.SUPABASE_EVENT_PHOTO_BUCKET)

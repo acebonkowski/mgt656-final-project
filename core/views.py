@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.text import slugify
 
+from core.event_images import event_image_prompt
 from core.header import profile_menu_context
 from core.friends import friends_going_to, with_friends_going
 from core.invitation_views import invitation_box_context, invite_context
@@ -233,16 +234,13 @@ def event_photo(request, object_key):
 @never_cache
 @require_http_methods(["POST"])
 def generate_event_image(request):
-    prompt = (request.POST.get("prompt") or "").strip()
-    if not prompt:
-        name = (request.POST.get("name") or "").strip()
-        description = (request.POST.get("description") or "").strip()
-        prompt = "Create an attractive event poster image"
-        if name:
-            prompt += f" for {name}"
-        if description:
-            prompt += f": {description}"
-        prompt += ". Do not include text or logos."
+    # Every image follows the Yale illustration style (#122); a custom prompt
+    # only replaces the subject, never the style.
+    prompt = event_image_prompt(
+        name=request.POST.get("name", ""),
+        description=request.POST.get("description", ""),
+        subject=request.POST.get("prompt", ""),
+    )
     try:
         data, content_type = llm.generate_image(prompt)
         if content_type not in ("image/png", "image/jpeg"):
