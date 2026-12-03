@@ -286,8 +286,12 @@ with imported, rejected duplicate, skipped-past and failure counts. A 202 only
 acknowledges scheduling; it does not certify completion.
 
 The shared database lock prevents overlapping workers and CLI runs. If a worker
-is killed/redeployed, a lock can remain held. Confirm that worker has stopped,
-find its run token in logs, then recover with:
+is killed mid-import (for example by a redeploy), its lock stays held, but only
+for 15 minutes: after that the next caller (the daily workflow, a startup import
+or the CLI) takes it over and logs `event_import stale_lock_taken_over` with the
+previous run id (#159). A run stops itself after `AGGREGATOR_RUN_SECONDS` (at most
+300 s), so no live worker can still hold a lock that old. To free a lock sooner,
+confirm that worker has stopped, find its run token in the logs, then run:
 
 ```sh
 python manage.py import_events --release-lock <stopped-run-token>

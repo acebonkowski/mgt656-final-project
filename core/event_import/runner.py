@@ -21,11 +21,35 @@ logger = logging.getLogger(__name__)
 DEFAULT_SOURCES = ("yale_connect", "som", "ticketmaster")
 
 
+# A run stops itself after AGGREGATOR_RUN_SECONDS (at most 300 s) plus its
+# longest single call (about 30 s), so a lock older than this belongs to a
+# worker that was killed, for example by a redeploy mid-import (#159).
+STALE_LOCK_AFTER = timedelta(minutes=15)
+
+
 def acquire_lock():
+    """A new run token, or None while a live run holds the lock.
+
+    A stale lock is taken over with a compare-and-set on the old token, so of
+    two callers only one wins. release_lock() only frees its own token, so a
+    late old worker can never release the new owner's lock.
+    """
     EventImportLock.objects.get_or_create(name="events")
     token = str(uuid4())
-    updated = EventImportLock.objects.filter(name="events", token="").update(token=token, started_at=timezone.now())
-    return token if updated else None
+    now = timezone.now()
+    if EventImportLock.objects.filter(name="events", token="").update(token=token, started_at=now):
+        return token
+    held = EventImportLock.objects.filter(name="events").first()
+    if held is None or not held.token or (held.started_at and held.started_at > now - STALE_LOCK_AFTER):
+        return None
+    taken = EventImportLock.objects.filter(
+        name="events", token=held.token, started_at=held.started_at,
+    ).update(token=token, started_at=now)
+    if not taken:
+        return None
+    logger.warning("event_import stale_lock_taken_over previous_run=%s previous_start=%s",
+                   held.token, held.started_at.isoformat() if held.started_at else "none")
+    return token
 
 
 def release_lock(token):
@@ -47,8 +71,8 @@ def next_days_window(days):
 def run_import(token, *, sources=DEFAULT_SOURCES, until=None, limit_per_source=None, starts_from=None):
     """Caller owns lock. Stop between operations after budget; never log secrets.
 
-    A crashed process leaves the lock held: explicit operator recovery is safer
-    than expiring a lock while an old worker may still be writing.
+    A killed process leaves the lock held; acquire_lock() takes it over once it
+    is older than STALE_LOCK_AFTER, when no live worker can still be writing.
     """
     counts = Counter()
     now = timezone.now()
