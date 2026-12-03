@@ -214,12 +214,6 @@
 
   // --- Chips -------------------------------------------------------------------
 
-  function shortDate(value) {
-    var parts = value.split("-");
-    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
-
   function labelFor(input) {
     return input ? input.dataset.label : "";
   }
@@ -241,8 +235,8 @@
       })[0];
       list.push({ label: labelFor(option), focus: whenSelect, remove: function () { setWhen(""); } });
     } else if (f.date_from) {
-      var label = shortDate(f.date_from) + (f.date_to && f.date_to !== f.date_from
-        ? " – " + shortDate(f.date_to) : "");
+      var label = window.usDate(f.date_from) + (f.date_to && f.date_to !== f.date_from
+        ? " – " + window.usDate(f.date_to) : "");
       list.push({ label: label, focus: dateFrom, remove: function () {
         setWhen(""); dateFrom.value = ""; setRange(false);
       } });
@@ -320,11 +314,6 @@
     window.history.replaceState(null, "", window.location.pathname + (query ? "?" + query : ""));
   }
 
-  var NEW_YORK_TIME = {
-    timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
-    hour: "numeric", minute: "2-digit",
-  };
-
   // Events without an image, or whose image fails to load, show the default
   // bulldog (#79) instead of their first letter.
   function useDefaultImage(img) {
@@ -366,7 +355,7 @@
       var name = document.createElement("strong");
       name.textContent = event.name;
       var when = document.createElement("span");
-      when.textContent = new Date(event.start_at).toLocaleString("en-US", NEW_YORK_TIME);
+      when.textContent = event.start_label;  // "Dec 1, 2026 · 7:00 PM", from the server (#121)
       var details = document.createElement("span");
       details.textContent = event.price + " \u00b7 " + event.category_label;
       text.appendChild(name);

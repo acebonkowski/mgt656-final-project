@@ -1,4 +1,4 @@
-{% load static tz toast_tags %}
+{% load static tz toast_tags date_tags %}
 {% if not popup %}
 <!doctype html>
 <html lang="en">
@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>{{ event.name }} · Yale Events</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
-  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117">
+  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117-toast-127">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
@@ -69,8 +69,8 @@
     <dl class="event-rows">
       <div class="event-row"><dt>Category</dt><dd data-field="category">{{ event.get_category_display }}</dd></div>
       {% timezone "America/New_York" %}
-      <div class="event-row"><dt>From</dt><dd data-field="start"><time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|date:"D, M j, Y · g:i A" }}</time></dd></div>
-      <div class="event-row"><dt>To</dt><dd data-field="end"><time datetime="{{ event.end_at|date:'c' }}">{% if event.start_at|date:"Ymd" == event.end_at|date:"Ymd" %}{{ event.end_at|date:"g:i A" }}{% else %}{{ event.end_at|date:"D, M j, Y · g:i A" }}{% endif %}</time></dd></div>
+      <div class="event-row"><dt>From</dt><dd data-field="start"><time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|us_date }} · {{ event.start_at|date:"g:i A" }}</time></dd></div>
+      <div class="event-row"><dt>To</dt><dd data-field="end"><time datetime="{{ event.end_at|date:'c' }}">{% if event.start_at|date:"Ymd" == event.end_at|date:"Ymd" %}{{ event.end_at|date:"g:i A" }}{% else %}{{ event.end_at|us_date }} · {{ event.end_at|date:"g:i A" }}{% endif %}</time></dd></div>
       {% endtimezone %}
       <div class="event-row"><dt>Location</dt><dd data-field="location">{{ event.location }}</dd></div>
       <div class="event-row"><dt>Price</dt><dd data-field="price">{{ event.price_label }}</dd></div>

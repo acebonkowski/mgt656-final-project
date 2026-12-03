@@ -72,7 +72,7 @@ class EventPageLoggedInTests(TestCase):
         self.assertContains(response, "Jazz Night")
         self.assertContains(response, "Live trio, bring friends")
         self.assertContains(response, "Music &amp; Performance")
-        self.assertContains(response, "Fri, Nov 20, 2026 · 7:00 PM")
+        self.assertContains(response, "Nov 20, 2026 · 7:00 PM")
         self.assertContains(response, "9:00 PM")
         self.assertContains(response, "Yale Commons, 168 Grove St")
 
