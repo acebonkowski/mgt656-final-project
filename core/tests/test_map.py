@@ -565,6 +565,46 @@ class MapEventTests(TestCase):
         self.assertEqual(self.client.post("/events/999999/delete/").status_code, 404)
 
 
+def _relative_luminance(hex_colour):
+    channels = [int(hex_colour.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast(a, b):
+    high, low = sorted((_relative_luminance(a), _relative_luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+class DarkMapStyleTests(TestCase):
+    """Dark map (#112): the local style is dark and pins stay legible on it."""
+
+    def setUp(self):
+        with open(finders.find("core/map_provider.js"), encoding="utf-8") as f:
+            self.source = f.read()
+        self.background = self.colour(r'"background-color": "(#[0-9a-fA-F]{6})"')
+
+    def colour(self, pattern):
+        match = re.search(pattern, self.source)
+        self.assertIsNotNone(match, pattern)
+        return match.group(1)
+
+    def test_background_and_basemap_layers_are_dark(self):
+        self.assertLess(_relative_luminance(self.background), 0.02)
+        style = self.source[self.source.index("function localStyle"):self.source.index("window.renderMap")]
+        for colour in re.findall(r'"(?:fill|line|fill-outline)-color": "(#[0-9a-fA-F]{6})"', style):
+            self.assertLess(_relative_luminance(colour), 0.05, colour)
+
+    def test_event_pins_and_search_circle_contrast_with_the_map(self):
+        pin = self.colour(r'Marker\(\{ color: "(#[0-9a-fA-F]{6})" \}\)')
+        # WCAG 1.4.11: graphics need at least 3:1 against what surrounds them.
+        self.assertGreaterEqual(_contrast(pin, self.background), 3)
+        circle_lines = re.findall(r'"line-color": "(#[0-9a-fA-F]{6})", "line-width": 2', self.source)
+        self.assertEqual(len(circle_lines), 2)
+        for line in circle_lines:
+            self.assertGreaterEqual(_contrast(line, self.background), 3, line)
+
+
 class MapProviderScriptTests(TestCase):
     def test_provider_uses_local_osm_vector_tiles(self):
         path = finders.find("core/map_provider.js")
