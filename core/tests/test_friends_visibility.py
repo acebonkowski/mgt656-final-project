@@ -77,6 +77,8 @@ class FriendsOnlyTests(VisibilityTestCase):
             make_event(f"Dinner {number}", E.FRIENDS, user, location=f"Table {number}")
         self.client.force_login(self.friend)
         self.client.get("/events/search/")
-        with self.assertNumQueries(3):  # session, user, events (visibility is subqueries)
+        # session, user, events (visibility is subqueries), plus 2 for the friends
+        # on the pins (#114): their attendances and the events they host.
+        with self.assertNumQueries(5):
             response = self.client.get("/events/search/")
         self.assertEqual(len(response.json()["events"]), 6)

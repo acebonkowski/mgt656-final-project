@@ -20,13 +20,13 @@ from django.utils.text import slugify
 
 from core.event_images import event_image_prompt
 from core.header import profile_menu_context
-from core.friends import friends_going_to, with_friends_going
+from core.friends import friends_going_people, with_friends_going
 from core.invitation_views import invitation_box_context, invite_context
-from core.people import person
 from core.forms import EventForm, OnboardingForm
 from core.favorite_views import favorite_context
 from core.attendance import can_answer, exclude_not_going
 from core.visibility import can_view, visible_events
+from core.event_people import people_context
 from core.ics import build_ics
 from accounts import usernames
 from accounts.middleware import mark_username_set
@@ -145,6 +145,9 @@ def map_view(request):
         visible_events(Event.objects.filter(end_at__gt=timezone.now()), request.user),
         request.user,
     ), request.user)
+    active_events = list(active_events)
+    pin_friends = friends_going_people(
+        [event.pk for event in active_events if event.friends_going], request.user)
     event_data = [
         {
             "id": event.pk,
@@ -155,6 +158,7 @@ def map_view(request):
             "longitude": float(event.longitude),
             "price": event.price_label,
             "friends_going": event.friends_going,  # person icon on the pin (#85)
+            "friends_going_people": pin_friends.get(event.pk, []),  # avatars (#114)
         }
         for event in active_events
     ]
@@ -308,11 +312,6 @@ def duplicate_event(request):
     })
 
 
-def friends_going_context(request, event):
-    """"X friends going" at the top of the event page and popup (#85)."""
-    return {"friends_going": [person(friend) for friend in friends_going_to(event, request.user)]}
-
-
 def going_context(request, event):
     """Going dropdown state (#84): who sees it, and the user's saved answer."""
     user = request.user
@@ -347,7 +346,7 @@ def event_detail(request, event_id):
         "event": event,
         "popup": False,
         **going_context(request, event),
-        **friends_going_context(request, event),
+        **people_context(request, event),
         **invite_context(request, event),
         **favorite_context(request, event),
         "share_url": request.build_absolute_uri(page_path),
@@ -377,7 +376,7 @@ def event_detail_popup(request, event_id):
         "event": event,
         "popup": True,
         **going_context(request, event),
-        **friends_going_context(request, event),
+        **people_context(request, event),
         **invite_context(request, event),
         **favorite_context(request, event),
     })
