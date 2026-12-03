@@ -1,5 +1,6 @@
 // Map provider (#8): MapLibre GL JS rendering local OpenStreetMap vector tiles.
 // map.js calls window.renderMap with the server's tile URL and map settings.
+// Dark style (#112): dark land and water so the glass panels and pins stand out.
 (function () {
   "use strict";
 
@@ -20,42 +21,42 @@
         {
           id: "background",
           type: "background",
-          paint: {"background-color": "#ebe8e1"},
+          paint: {"background-color": "#0e1524"},
         },
         {
           id: "landcover",
           type: "fill",
           source: "osm",
           "source-layer": "landcover",
-          paint: {"fill-color": "#dfe5dc", "fill-opacity": 0.8},
+          paint: {"fill-color": "#111a2a", "fill-opacity": 0.8},
         },
         {
           id: "landuse",
           type: "fill",
           source: "osm",
           "source-layer": "landuse",
-          paint: {"fill-color": "#e6e2d9", "fill-opacity": 0.75},
+          paint: {"fill-color": "#131c2d", "fill-opacity": 0.75},
         },
         {
           id: "parks",
           type: "fill",
           source: "osm",
           "source-layer": "park",
-          paint: {"fill-color": "#c8d9c2"},
+          paint: {"fill-color": "#13241f"},
         },
         {
           id: "water",
           type: "fill",
           source: "osm",
           "source-layer": "water",
-          paint: {"fill-color": "#a9cbdc"},
+          paint: {"fill-color": "#0a2338"},
         },
         {
           id: "waterways",
           type: "line",
           source: "osm",
           "source-layer": "waterway",
-          paint: {"line-color": "#a9cbdc", "line-width": 1.5},
+          paint: {"line-color": "#0c2b45", "line-width": 1.5},
         },
         {
           id: "buildings",
@@ -63,7 +64,7 @@
           source: "osm",
           "source-layer": "building",
           minzoom: 13,
-          paint: {"fill-color": "#d2cec5", "fill-outline-color": "#c3beb4"},
+          paint: {"fill-color": "#182133", "fill-outline-color": "#202b40"},
         },
         {
           id: "roads",
@@ -71,7 +72,7 @@
           source: "osm",
           "source-layer": "transportation",
           paint: {
-            "line-color": "#fffdf8",
+            "line-color": "#2b3850",
             "line-width": [
               "interpolate", ["linear"], ["zoom"],
               8, 0.5, 12, 1.5, 16, 5,
@@ -84,7 +85,7 @@
           source: "osm",
           "source-layer": "boundary",
           paint: {
-            "line-color": "#a29c91",
+            "line-color": "#3b4860",
             "line-width": 1,
             "line-dasharray": [2, 2],
           },
@@ -149,6 +150,45 @@
     // listener it falls back to the event page.
     var eventClickHandler = null;
 
+    // At most this many avatars on a pin; beyond it only the number (#114).
+    var MAX_PIN_FRIENDS = 3;
+
+    function friendAvatar(person) {
+      var avatar = document.createElement("span");
+      avatar.className = "marker-friend";
+      var initials = document.createElement("span");
+      initials.className = "marker-friend-initials";
+      initials.textContent = person.initials || "?";
+      avatar.appendChild(initials);
+      if (person.photo_url) {
+        var image = document.createElement("img");
+        image.src = person.photo_url;
+        image.alt = "";
+        image.loading = "lazy";
+        // An expired or missing photo falls back to the initials underneath.
+        image.addEventListener("error", function () { image.remove(); });
+        avatar.appendChild(image);
+      }
+      return avatar;
+    }
+
+    function friendsBadge(people, count) {
+      var badge = document.createElement("span");
+      badge.className = "marker-friends";
+      badge.setAttribute("aria-hidden", "true");  // the pin's label says it
+      if (people.length) {
+        var stack = document.createElement("span");
+        stack.className = "marker-friends-avatars";
+        people.forEach(function (person) { stack.appendChild(friendAvatar(person)); });
+        badge.appendChild(stack);
+      }
+      var number = document.createElement("span");
+      number.className = "marker-friends-count";
+      number.textContent = String(count);
+      badge.appendChild(number);
+      return badge;
+    }
+
     function eventMarker(event) {
       if (typeof event.latitude !== "number" || typeof event.longitude !== "number") {
         return null;
@@ -159,7 +199,20 @@
       element.classList.add("event-marker");
       element.setAttribute("role", "button");
       element.setAttribute("tabindex", "0");
-      element.setAttribute("aria-label", "Event: " + event.name);
+      var label = "Event: " + event.name;
+      // Friends going (#85, #114): a lilac pill under the pin with up to 3
+      // overlapping avatars and the count.
+      var friendsGoing = Number(event.friends_going) || 0;
+      if (friendsGoing > 0) {
+        var people = (event.friends_going_people || []).slice(0, MAX_PIN_FRIENDS);
+        element.appendChild(friendsBadge(people, friendsGoing));
+        label += ", " + friendsGoing + (friendsGoing === 1 ? " friend" : " friends") + " going";
+        if (people.length) {
+          label += ": " + people.map(function (person) { return person.name; }).join(", ");
+          if (friendsGoing > people.length) label += " and " + (friendsGoing - people.length) + " more";
+        }
+      }
+      element.setAttribute("aria-label", label);
       function open() {
         if (eventClickHandler) eventClickHandler(event.id);
         else window.location.href = event.detail_url || event.url || "/events/" + event.id + "/";
@@ -227,18 +280,18 @@
         id: "search-area-fill", type: "fill", source: "search-area",
         paint: {
           "fill-color": "#4da3ff",
-          "fill-opacity": ["case", ["get", "preview"], 0.06, 0.12],
+          "fill-opacity": ["case", ["get", "preview"], 0.08, 0.14],
         },
       });
       map.addLayer({
         id: "search-area-preview", type: "line", source: "search-area",
         filter: ["==", ["get", "preview"], true],
-        paint: { "line-color": "#1f6fd1", "line-width": 2, "line-dasharray": [3, 2] },
+        paint: { "line-color": "#6cb6ff", "line-width": 2, "line-dasharray": [3, 2] },
       });
       map.addLayer({
         id: "search-area-line", type: "line", source: "search-area",
         filter: ["==", ["get", "preview"], false],
-        paint: { "line-color": "#1f6fd1", "line-width": 2.5 },
+        paint: { "line-color": "#6cb6ff", "line-width": 2.5 },
       });
     }
 
@@ -300,8 +353,7 @@
         markerElement.setAttribute("aria-label", place.kind + ": " + place.name);
         var symbol = document.createElement("span");
         symbol.className = "poi-marker-symbol";
-        symbol.textContent = place.kind === "yale" ? "🏛️" :
-          (place.kind === "restaurant" ? "🍴" : "🍸");
+        symbol.textContent = "🏛️";  // Yale facilities only (#113)
         markerElement.appendChild(symbol);
 
         var popup = new window.maplibregl.Popup({ offset: 18 });

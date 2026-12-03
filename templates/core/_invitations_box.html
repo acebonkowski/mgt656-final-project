@@ -1,0 +1,93 @@
+{% load tz toast_tags %}
+{# Envelope (#115), top left: closed with a counter while an invitation has no answer, open when none. #}
+<button type="button" class="invitations-toggle glass" aria-controls="invitations"
+        aria-expanded="{% if unanswered_invitations %}true{% else %}false{% endif %}"
+        aria-label="Invitations, {% if unanswered_invitations %}{{ unanswered_invitations }}{% else %}None{% endif %} Unanswered"
+        data-envelope="{% if unanswered_invitations %}closed{% else %}open{% endif %}">
+  {% if unanswered_invitations %}
+    <svg class="invitations-envelope" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+    </svg>
+    <span class="friend-request-badge invitations-count" aria-hidden="true">{% if unanswered_invitations > 9 %}9+{% else %}{{ unanswered_invitations }}{% endif %}</span>
+  {% else %}
+    <svg class="invitations-envelope" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9"/><path d="M3 10l9-7 9 7"/><path d="m3 10 9 6 9-6"/>
+    </svg>
+  {% endif %}
+</button>
+{# Invitations box (#86), below the envelope. Shown on load when an invitation has no answer yet. #}
+{# #116: the chevron collapses the list. It starts collapsed once everything is answered. #}
+<section class="invitations-box glass" id="invitations" aria-labelledby="invitations-title"{% if not unanswered_invitations %} hidden{% endif %}>
+  <div class="invitations-header">
+    <h2 class="invitations-title" id="invitations-title">Invitations</h2>
+    <button type="button" class="invitations-chevron" aria-controls="invitations-body"
+            aria-expanded="{% if unanswered_invitations %}true{% else %}false{% endif %}"
+            aria-label="{% if unanswered_invitations %}Collapse{% else %}Expand{% endif %} Invitations">
+      <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6"/>
+      </svg>
+    </button>
+    <a class="invitations-view-all" href="{% url 'invitations' %}">View All</a>
+  </div>
+  <div class="invitations-body" id="invitations-body"{% if not unanswered_invitations %} hidden{% endif %}>
+    {# Received / Sent switch (#117). Each button carries its View All link. #}
+    <div class="invitations-switch" role="group" aria-label="Show Invitations">
+      <button type="button" data-mode="received" aria-pressed="true" aria-controls="invitations-received"
+              data-view-all="{% url 'invitations' %}">Received</button>
+      <button type="button" data-mode="sent" aria-pressed="false" aria-controls="invitations-sent"
+              data-view-all="{% url 'invitations' %}?tab=sent">Sent</button>
+    </div>
+    {% with box_messages=messages|without_toasts %}{% if box_messages %}
+      <ul class="invitations-messages" role="status" aria-live="polite">
+        {% for message in box_messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}{% endwith %}
+    <div class="invitations-mode" id="invitations-received">
+    {% if invitation_items %}
+      <ul class="invitation-list">
+        {% for item in invitation_items %}
+          <li class="invitation" id="invitation-{{ item.invitation.pk }}">
+            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            <a class="invitation-event" href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
+            <p class="invitation-from">From {{ item.sender.name }}{% if item.invitation.note %}: “{{ item.invitation.note }}”{% endif %}</p>
+            <form class="invitation-reply" method="post" action="{% url 'reply_invitation' item.invitation.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="return_to" value="{% url 'map' %}#invitation-{{ item.invitation.pk }}">
+              <label class="visually-hidden" for="reply-message-{{ item.invitation.pk }}">Message to {{ item.sender.name }}</label>
+              <input id="reply-message-{{ item.invitation.pk }}" name="message" type="text" maxlength="140"
+                     value="{{ item.invitation.reply_message }}" placeholder="Short message (optional)">
+              <div class="invitation-answers" role="group" aria-label="Your answer">
+                <button type="submit" name="status" value="going" aria-pressed="{% if item.status == 'going' %}true{% else %}false{% endif %}" aria-label="Going" title="Going">✓</button>
+                <button type="submit" name="status" value="maybe" aria-pressed="{% if item.status == 'maybe' %}true{% else %}false{% endif %}" aria-label="Maybe" title="Maybe">?</button>
+                <button type="submit" name="status" value="not_going" aria-pressed="{% if item.status == 'not_going' %}true{% else %}false{% endif %}" aria-label="Not going" title="Not going">✗</button>
+              </div>
+            </form>
+            {% if item.status %}<p class="invitation-status">{{ item.status_label }}{% if item.status == "going" %} · <a id="add-to-calendar-{{ item.invitation.pk }}" href="{% url 'event_calendar' item.event.pk %}" download>Add to Calendar</a>{% endif %}</p>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="invitations-empty">No invitations yet.</p>
+    {% endif %}
+    </div>
+    {# Sent (#117): my invitations a friend has not answered yet, one row per event. #}
+    <div class="invitations-mode" id="invitations-sent" hidden>
+    {% if sent_items %}
+      <ul class="invitation-list">
+        {% for item in sent_items %}
+          <li class="invitation invitation--sent">
+            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            <a class="invitation-event" href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
+            <p class="invitation-from">Waiting on {{ item.waiting_on }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="invitations-empty">No open invitations sent.</p>
+    {% endif %}
+    </div>
+  </div>
+</section>

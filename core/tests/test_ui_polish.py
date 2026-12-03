@@ -226,12 +226,11 @@ class LoginPageTests(TestCase):
         self.assertContains(response, 'aria-describedby="email-error"', status_code=400)
         self.assertContains(response, "Only yale.edu email addresses are accepted.", status_code=400)
 
-    def test_auth_box_is_dark_glass(self):
-        css = static_source("accounts/auth.css")
-        glass = css.split("@supports", 1)[1]
-        self.assertIn("backdrop-filter: blur(", glass)
-        self.assertIn("-webkit-backdrop-filter: blur(", glass)
-        self.assertRegex(glass, r"\.auth-card \{\s*background: rgba\(18, 27, 46, 0\.\d+\)")
+    def test_auth_box_uses_the_shared_glass_class(self):
+        # #79's one-off glass moved to theme.css's .glass (#110).
+        response = self.client.get("/login/")
+        self.assertContains(response, '<main class="auth-card glass">')
+        self.assertNotIn("backdrop-filter", static_source("accounts/auth.css"))
 
 
 class LayoutCssTests(SimpleTestCase):
@@ -255,13 +254,10 @@ class LayoutCssTests(SimpleTestCase):
         inputs = css[css.rindex(".event-fields .time12 input.time12-minute {"):]
         self.assertIn("flex: 1 1 0;", inputs[:inputs.index("}")])
 
-    def test_side_panel_is_dark_glass_collapsed_and_expanded(self):
+    def test_side_panel_is_glass_collapsed_and_expanded(self):
         css = static_source("core/search.css")
-        glass = css[css.rindex("@supports"):]
-        self.assertIn("background: var(--search-panel-glass);", glass)
-        self.assertIn("backdrop-filter: blur(", glass)
-        self.assertIn("-webkit-backdrop-filter: blur(", glass)
-        self.assertIn("--search-panel-glass: rgba(11, 18, 32, 0.8)", css)
+        # The surface comes from theme.css's .glass (#110), in both states.
+        self.assertNotIn("backdrop-filter", css)
         # The collapsed state only moves the panel; it sets no background of its own.
         collapsed = css[css.index(".search-collapsed .search-panel {"):]
         self.assertNotIn("background", collapsed[:collapsed.index("}")])

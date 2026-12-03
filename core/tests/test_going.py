@@ -12,7 +12,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from core.attendance import upcoming_events
+from core.attendance import exclude_not_going, upcoming_events
 from core.models import Event, EventAttendance
 
 Status = EventAttendance.Status
@@ -235,6 +235,17 @@ class SearchHidingTests(GoingTestCase):
         script = open("core/static/core/search.js").read()
         self.assertIn('params.get("include_not_going")', script)
         self.assertIn("Including Not Going", script)
+
+
+class ExcludeNotGoingScopeTests(GoingTestCase):
+    """#92: only a user's OWN "Not going" answer hides an event from them."""
+
+    def test_another_users_not_going_does_not_hide_the_event(self):
+        EventAttendance.objects.create(user=self.user, event=self.event, status=Status.GOING)
+        EventAttendance.objects.create(user=self.other, event=self.event, status=Status.NOT_GOING)
+        everything = Event.objects.all()
+        self.assertIn(self.event, exclude_not_going(everything, self.user))
+        self.assertNotIn(self.event, exclude_not_going(everything, self.other))
 
 
 @override_settings(**CONFIGURED)

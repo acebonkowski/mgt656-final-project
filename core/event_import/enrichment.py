@@ -10,7 +10,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from core import geocoding, llm, photo_storage
-from core.models import Event, EventGeocodeCache
+from core.event_images import event_image_prompt
+from core.models import DEFAULT_EVENT_IMAGE, Event, EventGeocodeCache
 from core.photo_validation import validate_event_photo
 
 
@@ -74,9 +75,17 @@ def ai_category(candidate):
     return category
 
 
-def generate_event_image(event):
-    data, content_type = llm.generate_image("Create an event title image for: " + event.name)
+def generate_event_image(event, key_prefix="events/imported"):
+    """Generate, validate and store an image for an event that has none.
+
+    Returns True if the image was saved. The save only applies while the event
+    still has no image (#123), so an image added meanwhile is never overwritten;
+    the new object then stays unused in storage.
+    """
+    data, content_type = llm.generate_image(event_image_prompt(event.name, event.description))
     data, content_type = validate_event_photo(SimpleUploadedFile("generated", data, content_type=content_type))
-    key = f"events/imported/{uuid4().hex}." + ("jpg" if content_type == "image/jpeg" else "png")
+    key = f"{key_prefix}/{uuid4().hex}." + ("jpg" if content_type == "image/jpeg" else "png")
     photo_storage.upload(key, data, content_type, bucket=settings.SUPABASE_EVENT_PHOTO_BUCKET)
-    Event.objects.filter(pk=event.pk).update(image=key)
+    return bool(
+        Event.objects.filter(pk=event.pk, image__in=("", DEFAULT_EVENT_IMAGE)).update(image=key)
+    )

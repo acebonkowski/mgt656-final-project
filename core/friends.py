@@ -12,12 +12,12 @@ import enum
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models import Exists, F, Func, IntegerField, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 
 from accounts import usernames
-from core import resend
+from core import people, resend
 from core.models import Event, EventAttendance, FriendRequest
 from core.visibility import visible_events
 
@@ -245,4 +245,89 @@ def upcoming_events_of(friend, viewer, now=None):
         .filter(Q(creator=friend) | going)
         .distinct()
         .order_by("start_at", "pk")
+    )
+
+
+def _going_friends(viewer, event_ref):
+    """
+    Friends going (#85): the viewer's friends who answered Going to the event,
+    or who host it (hosts count as going, #84). Maybe and Not going do not
+    count, the viewer never counts, and attendance visibility (#83) applies.
+
+    `event_ref` is an event id, or an OuterRef for the per-event map count, so
+    the list on the event page and the count on the map use the same rule.
+    """
+    answered_going = EventAttendance.objects.filter(
+        user=OuterRef("pk"), event=event_ref, status=EventAttendance.Status.GOING
+    )
+    hosting = Event.objects.filter(pk=event_ref, creator=OuterRef("pk"))
+    return (
+        friends_of(viewer)
+        .filter(attendance_visible_q(viewer))
+        .filter(Exists(answered_going) | Exists(hosting))
+    )
+
+
+class _Count(Func):
+    # COUNT without GROUP BY, so it can be a correlated subquery.
+    function = "COUNT"
+    output_field = IntegerField()
+
+
+def with_friends_going(events, viewer):
+    """
+    Annotate each event with `friends_going`, the number of the viewer's
+    friends going (#85), in one query for all events. 0 for logged-out viewers.
+    """
+    if viewer is None or not viewer.is_authenticated:
+        return events.annotate(friends_going=Value(0, output_field=IntegerField()))
+    count = _going_friends(viewer, OuterRef(OuterRef("pk"))).annotate(n=_Count(F("pk"))).values("n")
+    return events.annotate(friends_going=Coalesce(Subquery(count), 0))
+
+
+PIN_FRIENDS_LIMIT = 3  # avatars on a map pin before only the number shows (#114)
+
+
+def friends_going_people(event_ids, viewer, limit=PIN_FRIENDS_LIMIT):
+    """
+    The first `limit` friends going to each event, for the avatars on map
+    pins (#114): {event_id: [person, ...]}, sorted by name like the event page.
+
+    Same rule as _going_friends() (accepted friends who answered Going or host
+    the event, attendance visibility), in two queries for all events. Callers
+    pass only ids of events the viewer may see (core.visibility).
+    """
+    event_ids = list(event_ids)
+    if viewer is None or not viewer.is_authenticated or not event_ids:
+        return {}
+    friends = friends_of(viewer).filter(attendance_visible_q(viewer))
+    going = {event_id: {} for event_id in event_ids}
+    attendances = EventAttendance.objects.filter(
+        event_id__in=event_ids, status=EventAttendance.Status.GOING, user__in=friends,
+    ).select_related("user__profile")
+    for attendance in attendances:
+        going[attendance.event_id][attendance.user_id] = attendance.user
+    hosted = Event.objects.filter(pk__in=event_ids, creator__in=friends).select_related("creator__profile")
+    for event in hosted:
+        going[event.pk][event.creator_id] = event.creator
+
+    def sort_key(user):
+        profile = getattr(user, "profile", None)
+        return ((profile.display_name if profile else "").lower(), profile.username if profile else "")
+
+    return {
+        event_id: [people.pin_person(user) for user in sorted(users.values(), key=sort_key)[:limit]]
+        for event_id, users in going.items()
+        if users
+    }
+
+
+def friends_going_to(event, viewer):
+    """The friends going to one event (#85), sorted by name, for the event page."""
+    if viewer is None or not viewer.is_authenticated:
+        return []
+    return list(
+        _going_friends(viewer, event.pk)
+        .select_related("profile")
+        .order_by(Lower("profile__display_name"), "profile__username")
     )

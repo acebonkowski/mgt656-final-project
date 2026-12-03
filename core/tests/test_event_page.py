@@ -58,7 +58,8 @@ class EventPageLoggedInTests(TestCase):
             'id="event-detail-title"',
             'class="event-description"',
             'data-field="category"',
-            'data-field="datetime"',
+            'data-field="start"',
+            'data-field="end"',
             'data-field="location"',
             'data-field="price"',
             'data-field="link"',
@@ -104,9 +105,10 @@ class EventPageLoggedInTests(TestCase):
         self.assertNotContains(response, "Join to Discover More")
 
     def test_save_to_calendar_button_links_to_ics(self):
+        # Since #118 the visible text is "Calendar"; the accessible name keeps "Save to Calendar".
         self.assertContains(
             self.client.get(self.url),
-            f'href="/events/{self.event.pk}/calendar.ics" download>Save to Calendar</a>',
+            f'href="/events/{self.event.pk}/calendar.ics" download aria-label="Save to Calendar"',
             html=False,
         )
 

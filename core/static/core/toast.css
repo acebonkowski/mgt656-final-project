@@ -1,0 +1,77 @@
+/* Success toast (#127): small, green, check mark, top left; leaves by itself
+   after about 3 seconds (toast.js). Reusable via core/_toast.html. */
+
+.toast-region {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: calc(0.75rem + env(safe-area-inset-left));
+  z-index: 1000;
+  display: grid;
+  gap: 0.5rem;
+  max-width: calc(100vw - 1.5rem);
+  pointer-events: none;
+}
+
+.toast-region:empty {
+  display: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.4rem 0.45rem 0.8rem;
+  border-radius: 0.75rem;
+  background: #1f9d55;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  animation: toast-in 180ms ease-out;
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+
+.toast-icon {
+  flex: none;
+}
+
+.toast-text {
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast-close:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-0.5rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+    transition: none;
+  }
+}
