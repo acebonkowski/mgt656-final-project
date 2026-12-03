@@ -1,6 +1,6 @@
 {% load tz %}
 {# Invitations box on the map (#86). Opens by itself when an invitation has no answer yet. #}
-<details class="invitations-box" id="invitations"{% if unanswered_invitations %} open{% endif %}>
+<details class="invitations-box glass" id="invitations"{% if unanswered_invitations %} open{% endif %}>
   <summary>
     <span>Invitations</span>
     {% if unanswered_invitations %}<span class="friend-request-badge" aria-label="{{ unanswered_invitations }} unanswered invitations">{{ unanswered_invitations }}</span>{% endif %}

@@ -1,0 +1,37 @@
+/* Shared design tokens and surfaces. Every page links this file first, so
+   component stylesheets can use the tokens and classes below.
+
+   Glass (#110): the one frosted-glass style, with the values from the nav on
+   Ace's portfolio. Put class="glass" on a panel instead of copying these
+   declarations. Components keep their own size, radius and position; .glass
+   owns the surface (background, blur, border, shadow). Only this file may use
+   backdrop-filter (a test enforces it). */
+
+:root {
+  --glass-blur: 28px;
+  --glass-saturate: 1.8;
+  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  /* Portfolio range is 0.11 to 0.26; we use the low end so the map shows through. */
+  --glass-bg: rgba(255, 255, 255, 0.11);
+  /* Where the browser cannot blur, a near-solid dark surface keeps text legible. */
+  --glass-bg-fallback: rgba(11, 18, 32, 0.94);
+  --glass-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+  --glass-drop: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --glass-shadow: var(--glass-highlight), var(--glass-drop);
+}
+
+.glass {
+  border: 0;
+  background: var(--glass-bg-fallback);
+  box-shadow: var(--glass-shadow);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+}
