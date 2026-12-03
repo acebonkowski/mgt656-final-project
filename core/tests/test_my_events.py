@@ -139,7 +139,7 @@ class CardTests(MyEventsTestCase):
         self.assertIn(f'href="/events/{event.pk}/"', html)
         self.assertIn(event.image_url, html)  # image
         self.assertIn("Jazz Night", html)  # title
-        self.assertRegex(html, r"<time datetime=[^>]+>\w{3}, \w{3} \d+</time>")  # date
+        self.assertRegex(html, r"<time datetime=[^>]+>\w{3} \d{1,2}, \d{4}</time>")  # date
         self.assertRegex(html, r"· \d{1,2}:\d{2} [AP]M")  # time
         self.assertIn("Woolsey Hall", html)  # location
         self.assertIn("$12.50", html)  # price
