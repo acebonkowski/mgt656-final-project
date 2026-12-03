@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>Invitations · Yale Events</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
-  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=invitations-86">
+  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=received-sent-117">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/my_events.css' %}?v=my-events-37">
   <link rel="stylesheet" href="{% static 'core/friends.css' %}?v=friends-97">
@@ -23,6 +23,32 @@
       {% for message in messages %}<li class="friends-message friends-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
     </ul>
   {% endif %}
+  {# Received (#117, default) and Sent (#86) tabs. #}
+  <nav class="my-events-tabs" aria-label="Invitations">
+    <a href="{% url 'invitations' %}"{% if tab == "received" %} aria-current="page"{% endif %}>Received</a>
+    <a href="{% url 'invitations' %}?tab=sent"{% if tab == "sent" %} aria-current="page"{% endif %}>Sent</a>
+  </nav>
+  {% if tab == "received" %}
+  <p class="friends-me">Upcoming events friends sent you, with your answer.</p>
+  {% if received_items %}
+    <ul class="person-list" id="received-invitations">
+      {% for item in received_items %}
+        <li class="person-row invitation-row" data-status="{{ item.status|default:'none' }}">
+          {% include "core/_person.html" with p=item.person %}
+          <div class="request-actions">
+            <span class="invitation-badge invitation-badge--{{ item.status|default:'none' }}">{{ item.status_label }}</span>
+          </div>
+          <p class="invitation-received-event">
+            {% timezone "America/New_York" %}<time datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            <a href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
+          </p>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="my-events-empty">No invitations yet. When a friend sends you an event, it shows up here.</p>
+  {% endif %}
+  {% else %}
   <p class="friends-me">Events you sent to friends, with their answers.</p>
   {% for group in groups %}
     <section class="friends-section invitation-group" aria-labelledby="invited-event-{{ group.event.pk }}">
@@ -50,6 +76,7 @@
   {% empty %}
     <p class="my-events-empty">You haven't sent any upcoming events yet. Open an event and choose Send to Friend.</p>
   {% endfor %}
+  {% endif %}
 </main>
 </body>
 </html>

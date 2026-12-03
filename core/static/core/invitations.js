@@ -22,6 +22,20 @@
     });
   }
 
+  // Received / Sent switch (#117): one list at a time; View All follows the mode.
+  var viewAll = box.querySelector(".invitations-view-all");
+  var modes = box.querySelectorAll(".invitations-switch button");
+  Array.prototype.forEach.call(modes, function (button) {
+    button.addEventListener("click", function () {
+      Array.prototype.forEach.call(modes, function (other) {
+        var chosen = other === button;
+        other.setAttribute("aria-pressed", String(chosen));
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !chosen;
+      });
+      if (viewAll) viewAll.setAttribute("href", button.getAttribute("data-view-all"));
+    });
+  });
+
   function show(visible) {
     box.hidden = !visible;
     toggle.setAttribute("aria-expanded", String(visible));
