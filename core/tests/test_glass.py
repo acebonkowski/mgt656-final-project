@@ -106,7 +106,7 @@ class GlassPanelTests(TestCase):
         for path, selector in (
             ("core/search.css", ".search-panel"),
             ("core/map.css", ".invitations-box"),
-            ("core/map.css", ".invitations-box summary"),
+            ("core/map.css", ".invitations-header"),
             ("core/map.css", ".poi-legend"),
             ("accounts/auth.css", ".auth-card"),
         ):
@@ -120,6 +120,8 @@ class GlassPanelTests(TestCase):
 
     def test_invitations_header_stays_put_while_the_list_scrolls(self):
         css = static_source("core/map.css")
-        self.assertNotIn("sticky", css_rule(css, ".invitations-box summary"))
+        # #116: the header (title, chevron, View All) sits above the scrolling body.
+        self.assertNotIn("sticky", css_rule(css, ".invitations-header"))
         self.assertIn("overflow-y: auto", css_rule(css, ".invitations-body"))
-        self.assertIn("position: absolute", css_rule(css, ".invitations-head"))
+        markup = (TEMPLATES / "core/_invitations_box.html").read_text()
+        self.assertLess(markup.index('class="invitations-header"'), markup.index('class="invitations-body"'))

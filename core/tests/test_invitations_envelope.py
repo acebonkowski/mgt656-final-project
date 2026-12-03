@@ -18,7 +18,7 @@ def toggle_tag(html):
 
 
 def box_tag(html):
-    return re.search(r'<details[^>]*id="invitations"[^>]*>', html).group(0)
+    return re.search(r'<section[^>]*id="invitations"[^>]*>', html).group(0)
 
 
 def envelope(html):
@@ -81,8 +81,8 @@ class CounterTests(EnvelopeTestCase):
     def test_the_old_header_badge_is_gone(self):
         self.invite(self.alex, "Jazz Night")
         html = self.map_html()
-        summary = re.search(r"<summary>.*?</summary>", html, re.S).group(0)
-        self.assertNotIn("friend-request-badge", summary)
+        header = re.search(r'class="invitations-header">.*?</div>', html, re.S).group(0)
+        self.assertNotIn("friend-request-badge", header)
 
 
 class PanelTests(EnvelopeTestCase):
@@ -96,7 +96,6 @@ class PanelTests(EnvelopeTestCase):
         self.invite(self.alex, "Jazz Night")
         html = self.map_html()
         self.assertIn('aria-expanded="true"', toggle_tag(html))
-        self.assertIn(" open", box_tag(html))
         self.assertNotIn("hidden", box_tag(html))
 
     def test_the_panel_waits_for_a_click_when_nothing_is_unanswered(self):
