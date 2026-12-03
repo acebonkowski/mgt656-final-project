@@ -61,7 +61,7 @@ class SpacingUsageTests(SimpleTestCase):
         self.assertIn("var(--space-panel-pad)", css_rule(desktop, ".search-panel"))
 
     def test_invitations_box(self):
-        self.assert_uses("core/map.css", ".invitations-box summary", "space-panel-pad")
+        self.assert_uses("core/map.css", ".invitations-header", "space-panel-pad")
         self.assert_uses("core/map.css", ".invitations-body", "space-panel-pad")
         self.assert_uses("core/map.css", ".invitation-list", "space-row-gap")
         self.assert_uses("core/map.css", ".invitation", "space-row-gap")

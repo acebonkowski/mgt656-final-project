@@ -43,7 +43,7 @@ class ShareFormStylesheetTests(TestCase):
         response = self.client.get(f"/events/{self.event.pk}/")
         self.assertContains(response, 'class="invite-friend-list"')
         self.assertContains(response, 'type="checkbox" name="recipients"')
-        self.assertContains(response, "core/map.css?v=overflow-125-envelope-115-checkbox-129")
+        self.assertContains(response, "core/map.css?v=overflow-125-envelope-115-checkbox-129-panel-116")
 
     def test_map_page_event_window_uses_the_new_css(self):
-        self.assertContains(self.client.get("/map/"), "core/map.css?v=overflow-125-envelope-115-checkbox-129")
+        self.assertContains(self.client.get("/map/"), "core/map.css?v=overflow-125-envelope-115-checkbox-129-panel-116")
