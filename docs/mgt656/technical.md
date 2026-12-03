@@ -6,16 +6,16 @@ Log in with the grader accounts from the submission notes (seeded as `demo.admin
 ## Technical-challenge items
 
 ### 1. Event aggregation (importing external data)
-- **What it is:** A bounded importer that pulls upcoming New Haven events from three public sources (YaleConnect and Yale SOM iCal feeds, Ticketmaster Discovery API), classifies them into our categories, geocodes them, de-duplicates them and stores them as `Event` rows. It runs automatically when the app starts (next 7 days) and once a day through a token-protected webhook called by cron-job.org (18:00 America/New_York). The same run then refreshes recurring searches (item 2).
+- **What it is:** A bounded importer that pulls upcoming New Haven events from three public sources (YaleConnect and Yale SOM iCal feeds, Ticketmaster Discovery API), classifies them into our categories, geocodes them, de-duplicates them and stores them as `Event` rows. It runs automatically when the app starts (next 7 days) and once a day through a token-protected webhook that a scheduled GitHub Actions workflow calls on staging and production (23:00 UTC, 18:00 in New Haven). The same run then refreshes recurring searches (item 2).
 - **How it works:**
   - `sources.py` fetches only from an allow-list of HTTPS hosts. It refuses redirects to other hosts and caps each feed at 8 MB. Every fetch shares one time budget for the whole run (`AGGREGATOR_RUN_SECONDS`). Ticketmaster is paged at most 5 times, below its rate limit.
   - `categories.py` maps source tags to our categories (from `.documentation/event-sources.md`). Only events that match no tag or keyword go to the LLM, through OpenRouter, using a JSON response whose value must be one of our category enums. The number of LLM calls per run is capped.
   - `enrichment.py` geocodes through MapTiler, keeping only matches that fall inside a New Haven bounding box. Results are cached in `EventGeocodeCache` (30 days, 1 day for misses). It can also generate an AI image per event, with a separate cap per run.
   - `persistence.py` saves with database constraints as the last guard: unique `(source, external_id)`, unique `(location, start, end)`, `end > start`, `price >= 0`.
   - A row lock in `EventImportLock` stops the startup import, the webhook and the CLI from running at the same time.
-- **Main files:** `core/event_import/sources.py`, `ics.py`, `categories.py`, `enrichment.py`, `persistence.py`, `runner.py`, `startup.py`, `views.py`; `core/geocoding.py`; `core/management/commands/import_events.py`, `generate_missing_event_images.py`; `config/wsgi.py` (startup hook)
-- **Pull requests:** #51 (import foundation, #33), #61 (Yale import fixes, daily and weekly windows), #62 (import on startup), #63 (dedicated image model, #59), #130 / #134 / #139 (Yale image style and image backfill, #122, #123)
-- **How to see it working:** Open the map on staging or production. Events with no host (source YaleConnect, SOM or Ticketmaster) were imported, not created by users. Each has a category, a pin at a real New Haven address and usually an AI image. Render's stdout logs show `event_import start`, per-source `progress` counts and `event_import end` for each run.
+- **Main files:** `core/event_import/sources.py`, `ics.py`, `categories.py`, `enrichment.py`, `persistence.py`, `runner.py`, `startup.py`, `views.py`; `core/geocoding.py`; `core/management/commands/import_events.py`, `generate_missing_event_images.py`; `config/wsgi.py` (startup hook); `.github/workflows/daily-import.yml` (daily schedule)
+- **Pull requests:** #51 (import foundation, #33), #61 (Yale import fixes, daily and weekly windows), #62 (import on startup), #63 (dedicated image model, #59), #130 / #134 / #139 (Yale image style and image backfill, #122, #123), #157 (daily schedule, #156)
+- **How to see it working:** Open the map on staging or production. Events with no host (source YaleConnect, SOM or Ticketmaster) were imported, not created by users. Each has a category, a pin at a real New Haven address and usually an AI image. Render's stdout logs show `event_import start`, per-source `progress` counts and `event_import end` for each run. The **Daily event import** runs in the repo's Actions tab show each day's webhook call and its `accepted` response.
 - **Failure handling:**
   - A feed that is down, slow or malformed fails only that source (`sources_failed`); the other sources still import.
   - An invalid event is counted (`invalid_source_events`) and skipped.
@@ -99,7 +99,7 @@ The suite has about 1,070 Django tests (`django.test.TestCase` / `SimpleTestCase
 - **Real provider behavior** (OpenRouter models, live feeds, MapTiler, Supabase): it costs credits, is non-deterministic and the brief forbids it in tests. We check it by hand with `python manage.py check_openrouter`, `preview_event_import` and `import_events --limit-per-source 1` against staging.
 - **AI answer quality:** we test that any answer is validated and safe, not that the model picks the best filters. An evaluation set is a possible follow-up.
 - **Browser end-to-end flows (Playwright):** not set up. We covered UI with rendered-HTML tests plus manual checks on staging, and spent the time on the three items above.
-- **The cron-job.org schedule itself:** it lives outside the repo. The endpoint it calls is tested; the schedule is checked by watching the Render logs.
+- **The live scheduled run:** GitHub runs the workflow, so tests only check its contract (schedule, URL, secrets, retry on `already_running`) in `core/tests/test_daily_import_workflow.py`. The real calls are checked in the Actions run history and the Render logs.
 
 ## How to run the tests
 Tests need Postgres (full-text search is Postgres-only). Point `DATABASE_URL` at a local Postgres, never staging or production:
