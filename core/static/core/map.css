@@ -741,12 +741,37 @@ span.time12 input.time12-minute {
 .event-detail dl {
   display: grid;
   grid-template-columns: minmax(6rem, 0.35fr) 1fr;
-  gap: 0.5rem;
+  gap: 0.35rem;
   margin: 0;
 }
 
 .event-detail dd {
   margin: 0;
+}
+
+/* Detail rows (#119): one row per field, soft alternating backgrounds.
+   Each row is a subgrid, so labels and values stay in two aligned columns. */
+.event-detail .event-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 0.75rem;
+  row-gap: 0.2rem;
+  align-items: baseline;
+  padding: var(--space-row-pad);
+  border-radius: 0.6rem;
+  background: rgba(77, 163, 255, 0.08);
+}
+
+.event-detail .event-row:nth-child(even) {
+  background: rgba(230, 236, 245, 0.035);
+}
+
+/* Headline + subline as one unit (#119), clearly apart from the rows. */
+.event-heading {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: var(--space-row-gap);
 }
 
 .event-owner-actions {
