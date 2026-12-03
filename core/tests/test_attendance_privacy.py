@@ -107,3 +107,56 @@ class ProfilePageEnforcementTests(TestCase):
             response = self.page()
             self.assertEqual(response.status_code, 200)
             self.assertNotContains(response, "Jazz Night")
+
+
+class FriendsGoingEnforcementTests(TestCase):
+    """
+    Everything built on friends going respects the choice too: the map count
+    (#85), the avatars on map pins (#114) and the attendees pill (#120).
+    """
+
+    def setUp(self):
+        school = School.objects.create(name="School of Management")
+        mba = Program.objects.create(school=school, name="MBA")
+        jd = Program.objects.create(school=School.objects.create(name="Law"), name="JD")
+        self.owner = make_user("owner", name="Owner", program=mba)
+        self.friend = make_user("friend", name="Friend", program=jd)
+        befriend(self.owner, self.friend)
+        self.event = make_event("Jazz Night")
+        going(self.owner, self.event)
+
+    def choose(self, value):
+        Profile.objects.filter(user=self.owner).update(attendance_visibility=value)
+
+    def seen_by_friend(self):
+        from core.event_people import attendees_of
+        from core.models import Event
+
+        count = friends.with_friends_going(Event.objects.filter(pk=self.event.pk), self.friend).get().friends_going
+        pins = friends.friends_going_people([self.event.pk], self.friend)
+        return {
+            "count": count,
+            "pin": [p["name"] for p in pins.get(self.event.pk, [])],
+            "attendees": [u.pk for u in attendees_of(self.event, self.friend)],
+            "event_page": [u.pk for u in friends.friends_going_to(self.event, self.friend)],
+        }
+
+    def test_friend_inside_the_chosen_group_sees_the_owner_going(self):
+        for value in (Choice.EVERYONE, Choice.FRIENDS):
+            self.choose(value)
+            self.assertEqual(self.seen_by_friend(), {
+                "count": 1, "pin": ["Owner"], "attendees": [self.owner.pk], "event_page": [self.owner.pk],
+            }, value)
+
+    def test_friend_outside_the_chosen_group_sees_nobody_anywhere(self):
+        for value in (Choice.PROGRAM, Choice.SCHOOL):
+            self.choose(value)
+            self.assertEqual(self.seen_by_friend(),
+                             {"count": 0, "pin": [], "attendees": [], "event_page": []}, value)
+
+    def test_hosting_is_not_hidden_by_the_setting(self):
+        # The host pill shows who created the event; the setting only hides going.
+        self.choose(Choice.PROGRAM)
+        hosted = make_event("Owner's party", creator=self.owner)
+        self.client.force_login(self.friend)
+        self.assertContains(self.client.get(f"/events/{hosted.pk}/"), "Owner")
