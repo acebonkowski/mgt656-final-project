@@ -18,9 +18,10 @@
       var payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Couldn't save. Try again.");
       button.setAttribute("aria-pressed", String(payload.favorited));
-      button.setAttribute("aria-label", payload.favorited ? "Remove from Favorites" : "Add to Favorites");
+      var label = payload.favorited ? "Remove from Favorites" : "Add to Favorites";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("title", label);
       button.querySelector(".favorite-heart").textContent = payload.favorited ? "♥" : "♡";
-      button.querySelector(".favorite-label").textContent = payload.favorited ? "Favorited" : "Favorite";
       status.textContent = payload.favorited ? "Saved to favorites" : "Removed from favorites";
     } catch (error) {
       status.textContent = error instanceof SyntaxError || error instanceof TypeError
