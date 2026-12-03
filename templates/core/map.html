@@ -12,8 +12,10 @@
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
   <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/profile_menu.css' %}">
+  <link rel="stylesheet" href="{% static 'core/toast.css' %}">
 </head>
 <body class="map-screen">
+{% include "core/_toast.html" %}
   <main>
     {# Top right (#81): Create followed by the profile menu. #}
     <div class="top-actions">
@@ -139,5 +141,6 @@
   <script src="{% static 'core/going.js' %}?v=going-84"></script>
   <script src="{% static 'core/favorites.js' %}"></script>
   <script src="{% static 'core/profile_menu.js' %}"></script>
+  <script src="{% static 'core/toast.js' %}"></script>
 </body>
 </html>

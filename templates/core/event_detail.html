@@ -1,4 +1,4 @@
-{% load static tz %}
+{% load static tz toast_tags %}
 {% if not popup %}
 <!doctype html>
 <html lang="en">
@@ -12,8 +12,10 @@
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
+  <link rel="stylesheet" href="{% static 'core/toast.css' %}">
 </head>
 <body class="event-detail-page">
+{% include "core/_toast.html" %}
 <header class="event-topbar">
   {% if user.is_authenticated %}
     <a class="event-back" href="{% url 'map' %}">← Map</a>
@@ -38,11 +40,11 @@
 </p>
 <main class="event-main">
 {% endif %}
-  {% if not popup and messages %}
+  {% with page_messages=messages|without_toasts %}{% if not popup and page_messages %}
     <ul class="event-messages" role="status" aria-live="polite">
-      {% for message in messages %}<li class="event-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
+      {% for message in page_messages %}<li class="event-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
     </ul>
-  {% endif %}
+  {% endif %}{% endwith %}
   <article class="event-detail">
     {% include "core/_event_people.html" %}
     {% if not popup and user.is_authenticated and user.pk == event.creator_id %}
@@ -128,6 +130,7 @@
 <script src="{% static 'core/event.js' %}"></script>
 <script src="{% static 'core/going.js' %}"></script>
 <script src="{% static 'core/favorites.js' %}"></script>
+<script src="{% static 'core/toast.js' %}"></script>
 </body>
 </html>
 {% endif %}

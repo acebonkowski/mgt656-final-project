@@ -1,4 +1,4 @@
-{% load tz %}
+{% load tz toast_tags %}
 {# Invitations box on the map (#86). Opens by itself when an invitation has no answer yet. #}
 <details class="invitations-box glass" id="invitations"{% if unanswered_invitations %} open{% endif %}>
   <summary>
@@ -9,11 +9,11 @@
     <div class="invitations-head">
       <a class="invitations-view-all" href="{% url 'invitations' %}">View All</a>
     </div>
-    {% if messages %}
+    {% with box_messages=messages|without_toasts %}{% if box_messages %}
       <ul class="invitations-messages" role="status" aria-live="polite">
-        {% for message in messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
+        {% for message in box_messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
       </ul>
-    {% endif %}
+    {% endif %}{% endwith %}
     {% if invitation_items %}
       <ul class="invitation-list">
         {% for item in invitation_items %}
