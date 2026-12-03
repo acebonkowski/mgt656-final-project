@@ -121,13 +121,15 @@ class TextSearchTests(SearchTestCase):
 class FullTextIndexTests(TestCase):
     def test_search_expression_can_use_the_gin_index(self):
         # Guards against the search expression drifting from migration 0004.
+        # order_by() drops Meta.ordering, otherwise the planner may prefer
+        # walking core_event_start_at_idx on a tiny table (flaky in CI).
         from core.search import full_text_query, full_text_vector
 
         make_event("Jazz Night")
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL enable_seqscan = off")
         plan = (Event.objects.annotate(document=full_text_vector())
-                .filter(document=full_text_query(["jazz"])).explain())
+                .filter(document=full_text_query(["jazz"])).order_by().explain())
         self.assertIn("core_event_search_gin", plan)
 
 
