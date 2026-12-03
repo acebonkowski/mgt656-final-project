@@ -77,7 +77,7 @@ Log in with the grader accounts from the submission notes (seeded as `demo.admin
 
 ## Testing strategy
 
-The suite has about 1,050 Django tests (`django.test.TestCase` / `SimpleTestCase`). They run in CI against a throwaway Postgres 17 service, because full-text search and the database constraints are Postgres-specific. CI also runs `ruff` and checks for missing migrations on every pull request and every push to `main`. Staging deploys only after CI passes on `main`, and promotion to production re-runs CI first.
+The suite has about 1,070 Django tests (`django.test.TestCase` / `SimpleTestCase`). They run in CI against a throwaway Postgres 17 service, because full-text search and the database constraints are Postgres-specific. CI also runs `ruff` and checks for missing migrations on every pull request and every push to `main`. Staging deploys only after CI passes on `main`, and promotion to production re-runs CI first.
 
 ### What we test at which level
 | Level | What we test | Tools | Location |
