@@ -39,7 +39,7 @@ class DetailRowTests(TestCase):
 
     def test_from_is_the_start_and_to_is_the_end(self):
         values = {field: value for _, field, value in rows(self.page())}
-        self.assertEqual(values["start"], "Fri, Nov 20, 2026 · 7:00 PM")
+        self.assertEqual(values["start"], "Nov 20, 2026 · 7:00 PM")
         self.assertEqual(values["end"], "9:00 PM")
 
     def test_an_overnight_event_shows_the_end_date_in_to(self):
@@ -47,8 +47,8 @@ class DetailRowTests(TestCase):
                           start_at=datetime(2026, 11, 20, 22, 0, tzinfo=NEW_YORK),
                           end_at=datetime(2026, 11, 21, 1, 0, tzinfo=NEW_YORK))
         values = {field: value for _, field, value in rows(self.page(late))}
-        self.assertEqual(values["start"], "Fri, Nov 20, 2026 · 10:00 PM")
-        self.assertEqual(values["end"], "Sat, Nov 21, 2026 · 1:00 AM")
+        self.assertEqual(values["start"], "Nov 20, 2026 · 10:00 PM")
+        self.assertEqual(values["end"], "Nov 21, 2026 · 1:00 AM")
 
     def test_times_are_machine_readable(self):
         html = self.page()

@@ -5,7 +5,9 @@ the first send plus up to 2 resends, each at least 24h after the previous send.
 
 from datetime import timedelta
 
-from django.utils import formats, timezone
+from django.utils import timezone
+
+from core.dates import us_datetime
 
 MAX_RESENDS = 2
 MIN_INTERVAL = timedelta(hours=24)
@@ -22,8 +24,7 @@ def resend_refusal(last_sent_at, resend_count, now=None):
         return "No resends left."
     allowed_at = next_resend_at(last_sent_at)
     if now < allowed_at:
-        local = timezone.localtime(allowed_at)
-        return f"You can resend after {formats.date_format(local, 'M j, g:i A')}."
+        return f"You can resend after {us_datetime(allowed_at)}."
     return None
 
 
