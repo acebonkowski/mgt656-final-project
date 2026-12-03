@@ -233,6 +233,8 @@ body {
 
 .event-form {
   display: grid;
+  /* One column that can't grow past the dialog, even for long unbroken text (#125). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 1rem;
 }
@@ -307,6 +309,7 @@ span.time12 input.time12-minute {
 }
 
 .time12-period {
+  position: relative;  /* keeps the hidden radios inside the switch (#125) */
   display: inline-flex;
   margin-left: 0.25rem;
   border: 1px solid rgba(230, 236, 245, 0.25);
@@ -314,8 +317,18 @@ span.time12 input.time12-minute {
   overflow: hidden;
 }
 
+/* The radios stay focusable but take no room. They used to inherit
+   .event-form input { width: 100% } and stick out past the dialog's right
+   edge, so the create dialog scrolled sideways (#125). */
 .time12-period input {
   position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
   opacity: 0;
   pointer-events: none;
 }
@@ -351,6 +364,9 @@ span.time12 input.time12-minute {
 
 .event-field {
   display: grid;
+  /* The column can't outgrow the field. Without this, the native file input
+     on the edit page stretched it 9px past a 375px screen (#125). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3rem;
   min-width: 0;
   align-content: start;
@@ -469,6 +485,13 @@ span.time12 input.time12-minute {
 
 .form-errors {
   color: #ffb4b4;
+}
+
+/* Long unbroken text (a URL, a pasted string) wraps instead of widening the form (#125). */
+.event-form .errorlist,
+.form-errors,
+.image-error {
+  overflow-wrap: anywhere;
 }
 
 .event-submit {
