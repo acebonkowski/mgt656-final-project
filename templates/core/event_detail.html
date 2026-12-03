@@ -58,20 +58,22 @@
     <img class="event-detail-image" src="{{ event.image_url }}" alt=""
          data-fallback="{% static 'core/img/default-event.svg' %}">
     {% include "core/_favorite_button.html" %}
-    <h1 id="event-detail-title">{{ event.name }}</h1>
-    <p class="event-description">{{ event.description }}</p>
-    <dl>
-      <dt>Category</dt><dd data-field="category">{{ event.get_category_display }}</dd>
-      <dt>Date &amp; Time</dt>
+    {# Headline and subline are one unit (#119), with a larger gap above the detail rows. #}
+    <header class="event-heading">
+      <h1 id="event-detail-title">{{ event.name }}</h1>
+      <p class="event-description">{{ event.description }}</p>
+    </header>
+    {# One row per field, alternating soft backgrounds; From and To are separate rows (#119). #}
+    <dl class="event-rows">
+      <div class="event-row"><dt>Category</dt><dd data-field="category">{{ event.get_category_display }}</dd></div>
       {% timezone "America/New_York" %}
-      <dd data-field="datetime">
-        <time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|date:"D, M j, Y · g:i A" }}</time>–<time datetime="{{ event.end_at|date:'c' }}">{% if event.start_at|date:"Ymd" == event.end_at|date:"Ymd" %}{{ event.end_at|date:"g:i A" }}{% else %}{{ event.end_at|date:"D, M j, Y · g:i A" }}{% endif %}</time>
-      </dd>
+      <div class="event-row"><dt>From</dt><dd data-field="start"><time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|date:"D, M j, Y · g:i A" }}</time></dd></div>
+      <div class="event-row"><dt>To</dt><dd data-field="end"><time datetime="{{ event.end_at|date:'c' }}">{% if event.start_at|date:"Ymd" == event.end_at|date:"Ymd" %}{{ event.end_at|date:"g:i A" }}{% else %}{{ event.end_at|date:"D, M j, Y · g:i A" }}{% endif %}</time></dd></div>
       {% endtimezone %}
-      <dt>Location</dt><dd data-field="location">{{ event.location }}</dd>
-      <dt>Price</dt><dd data-field="price">{{ event.price_label }}</dd>
-      {% if event.link %}<dt>Link</dt><dd data-field="link"><a href="{{ event.link }}" target="_blank" rel="noopener">{{ event.link }}</a></dd>{% endif %}
-      {% if event.source %}<dt>Source</dt><dd data-field="source">{{ event.source_label }}</dd>{% endif %}
+      <div class="event-row"><dt>Location</dt><dd data-field="location">{{ event.location }}</dd></div>
+      <div class="event-row"><dt>Price</dt><dd data-field="price">{{ event.price_label }}</dd></div>
+      {% if event.link %}<div class="event-row"><dt>Link</dt><dd data-field="link"><a href="{{ event.link }}" target="_blank" rel="noopener">{{ event.link }}</a></dd></div>{% endif %}
+      {% if event.source %}<div class="event-row"><dt>Source</dt><dd data-field="source">{{ event.source_label }}</dd></div>{% endif %}
     </dl>
     {# Going status (#84): logged-in non-hosts, until the event ends. #}
     {% if is_host %}
