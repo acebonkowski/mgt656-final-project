@@ -53,7 +53,7 @@
 }
 
 .event-share:focus-visible,
-.event-calendar-button:focus-visible,
+.event-action:focus-visible,
 .event-join-button:focus-visible,
 .event-back:focus-visible {
   outline: 3px solid #4da3ff;
@@ -128,7 +128,6 @@
   margin-top: 1.25rem;
 }
 
-.event-calendar-button,
 .event-join-button {
   display: flex;
   align-items: center;
@@ -140,9 +139,96 @@
   text-decoration: none;
 }
 
-.event-calendar-button {
+/* Action row (#118): Calendar (outline) | Send to a friend (filled) | heart.
+   Two equal columns plus a square heart; labels wrap rather than overflow. */
+.event-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: stretch;
+}
+
+.event-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid #4da3ff;
+  border-radius: 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.event-action svg {
+  flex: none;
+}
+
+.event-action--secondary {
+  background: transparent;
+  color: #4da3ff;
+}
+
+.event-action--primary {
   background: #4da3ff;
   color: #08111f;
+}
+
+.event-action--secondary:hover {
+  background: rgba(77, 163, 255, 0.12);
+}
+
+.event-action--primary:hover {
+  background: #79bbff;
+  border-color: #79bbff;
+}
+
+/* The heart fills its grid cell: a square as tall as the buttons. */
+.event-actions .event-favorite {
+  margin: 0;
+}
+
+.event-actions .favorite-button {
+  width: 3.25rem;
+  height: 100%;
+  min-height: 3.25rem;
+  border-radius: 0.75rem;
+}
+
+.event-action-status {
+  margin: -0.5rem 0 0;
+  color: #8fd19e;
+  text-align: center;
+}
+
+.event-action-status:empty {
+  display: none;
+}
+
+/* The Send to Friend panel (#86) opens from the primary button, so its own
+   summary is not shown on the full page. */
+.event-footer .invite-friends {
+  margin-top: 0;
+}
+
+.event-footer .invite-friends:not([open]) {
+  display: none;
+}
+
+.event-footer .invite-friends > summary {
+  display: none;
+}
+
+.event-footer .invite-friends form,
+.event-footer .invite-empty {
+  padding-top: 0.8rem;
 }
 
 .event-join {
