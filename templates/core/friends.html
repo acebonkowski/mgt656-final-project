@@ -1,4 +1,4 @@
-{% load static tz %}<!doctype html>
+{% load static tz date_tags %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -106,7 +106,7 @@
             <li class="person-row">
               <a class="person-link-inline" href="{% url 'profile_page' item.person.username %}">{% include "core/_person.html" with p=item.person %}</a>
               <div class="request-actions request-actions--sent">
-                <span class="friends-state">Sent <time datetime="{{ item.request.last_sent_at|date:'c' }}">{{ item.request.last_sent_at|localtime|date:"M j, g:i A" }}</time></span>
+                <span class="friends-state">Sent <time datetime="{{ item.request.last_sent_at|date:'c' }}">{{ item.request.last_sent_at|localtime|us_date }} · {{ item.request.last_sent_at|localtime|date:"g:i A" }}</time></span>
                 <form method="post" action="{% url 'resend_friend_request' item.request.pk %}">
                   {% csrf_token %}<input type="hidden" name="return_to" value="{{ return_to }}">
                   <button type="submit" class="friends-secondary"{% if item.resend_refusal %} disabled aria-describedby="resend-{{ item.request.pk }}"{% endif %}>Resend</button>

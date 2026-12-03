@@ -242,7 +242,7 @@ class ResendTests(FriendsTestCase):
     def test_the_button_is_disabled_with_the_reason(self):
         with at(T0 + timedelta(hours=2)):
             sent = self.client.get("/friends/?tab=sent")
-        self.assertContains(sent, "You can resend after Nov 2, 7:00 AM.")  # New York time (EST)
+        self.assertContains(sent, "You can resend after Nov 2, 2026 · 7:00 AM.")  # New York time (EST)
         self.assertContains(sent, "disabled")
         with at(T0 + timedelta(hours=25)):
             sent = self.client.get("/friends/?tab=sent")

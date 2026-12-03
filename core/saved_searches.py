@@ -18,6 +18,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from core import ai_search
+from core.dates import us_date
 from core.models import Event, SavedSearch, SearchSuggestion
 from core.search import WHEN_CHOICES, EventSearchForm
 
@@ -45,7 +46,7 @@ def _day(value):
         day = datetime.strptime(value, "%Y-%m-%d")
     except (TypeError, ValueError):
         return value
-    return f"{day:%b} {day.day}"
+    return us_date(day.date())
 
 
 def _clock(value):

@@ -1,4 +1,4 @@
-{% load static tz %}<!doctype html>
+{% load static tz date_tags %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -39,7 +39,7 @@
             <span class="invitation-badge invitation-badge--{{ item.status|default:'none' }}">{{ item.status_label }}</span>
           </div>
           <p class="invitation-received-event">
-            {% timezone "America/New_York" %}<time datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            {% timezone "America/New_York" %}<time datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|us_date }} · {{ item.event.start_at|date:"g:i A" }}</time>{% endtimezone %}
             <a href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
           </p>
         </li>
@@ -53,7 +53,7 @@
   {% for group in groups %}
     <section class="friends-section invitation-group" aria-labelledby="invited-event-{{ group.event.pk }}">
       <h2 id="invited-event-{{ group.event.pk }}"><a href="{% url 'event_detail' group.event.pk %}">{{ group.event.name }}</a></h2>
-      {% timezone "America/New_York" %}<p class="person-meta"><time datetime="{{ group.event.start_at|date:'c' }}">{{ group.event.start_at|date:"D, M j · g:i A" }}</time> · {{ group.event.location }}</p>{% endtimezone %}
+      {% timezone "America/New_York" %}<p class="person-meta"><time datetime="{{ group.event.start_at|date:'c' }}">{{ group.event.start_at|us_date }} · {{ group.event.start_at|date:"g:i A" }}</time> · {{ group.event.location }}</p>{% endtimezone %}
       <ul class="person-list">
         {% for item in group.items %}
           <li class="person-row invitation-row" data-status="{{ item.status|default:'none' }}">

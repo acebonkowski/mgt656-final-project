@@ -248,12 +248,12 @@ class DescribeFiltersTests(TestCase):
             "date_to": "2026-12-06", "time_from": "17:00", "time_to": "21:30",
             "near_lat": "41.3", "near_lng": "-72.9", "near_label": "Yale Commons", "radius_mi": "1",
         })
-        self.assertEqual(parts, ["“jazz”", "Music & Performance", "Dec 5 – Dec 6",
+        self.assertEqual(parts, ["“jazz”", "Music & Performance", "Dec 5, 2026 – Dec 6, 2026",
                                  "Starts 5:00 PM – 9:30 PM", "Within 1 mi of Yale Commons"])
 
     def test_single_day_and_open_ended_times(self):
         self.assertEqual(saved_searches.describe_filters({"date_from": "2026-12-05", "time_from": "18:00"}),
-                         ["Dec 5", "Starts after 6:00 PM"])
+                         ["Dec 5, 2026", "Starts after 6:00 PM"])
         self.assertEqual(saved_searches.describe_filters({"when": "tomorrow", "time_to": "09:00"}),
                          ["Tomorrow", "Starts before 9:00 AM"])
         self.assertEqual(saved_searches.describe_filters({}), [])
