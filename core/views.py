@@ -20,7 +20,7 @@ from django.utils.text import slugify
 
 from core.event_images import event_image_prompt
 from core.header import profile_menu_context
-from core.friends import friends_going_to, with_friends_going
+from core.friends import friends_going_people, friends_going_to, with_friends_going
 from core.invitation_views import invitation_box_context, invite_context
 from core.people import person
 from core.forms import EventForm, OnboardingForm
@@ -145,6 +145,9 @@ def map_view(request):
         visible_events(Event.objects.filter(end_at__gt=timezone.now()), request.user),
         request.user,
     ), request.user)
+    active_events = list(active_events)
+    pin_friends = friends_going_people(
+        [event.pk for event in active_events if event.friends_going], request.user)
     event_data = [
         {
             "id": event.pk,
@@ -155,6 +158,7 @@ def map_view(request):
             "longitude": float(event.longitude),
             "price": event.price_label,
             "friends_going": event.friends_going,  # person icon on the pin (#85)
+            "friends_going_people": pin_friends.get(event.pk, []),  # avatars (#114)
         }
         for event in active_events
     ]
