@@ -4,11 +4,26 @@
 (function () {
   var toggle = document.querySelector(".invitations-toggle");
   var box = document.getElementById("invitations");
+  var chevron = document.querySelector(".invitations-chevron");
+  var body = document.getElementById("invitations-body");
   if (!toggle || !box) return;
+
+  // Chevron (#116): collapse the list to the header, or expand it again.
+  function expand(expanded) {
+    if (!chevron || !body) return;
+    body.hidden = !expanded;
+    chevron.setAttribute("aria-expanded", String(expanded));
+    chevron.setAttribute("aria-label", (expanded ? "Collapse" : "Expand") + " Invitations");
+  }
+
+  if (chevron) {
+    chevron.addEventListener("click", function () {
+      expand(body.hidden);
+    });
+  }
 
   function show(visible) {
     box.hidden = !visible;
-    if (visible) box.open = true; // opening from the envelope always shows the list
     toggle.setAttribute("aria-expanded", String(visible));
   }
 
@@ -22,7 +37,9 @@
   }
 
   toggle.addEventListener("click", function () {
-    show(box.hidden);
+    var opening = box.hidden;
+    show(opening);
+    if (opening) expand(true); // asked to see invitations: show the list
   });
 
   // Escape closes the box and puts focus back on the envelope.
