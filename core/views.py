@@ -18,8 +18,9 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.text import slugify
 
+from core.event_images import event_image_prompt
 from core.header import profile_menu_context
-from core.friends import with_friends_going
+from core.friends import friends_going_people, with_friends_going
 from core.invitation_views import invitation_box_context, invite_context
 from core.forms import EventForm, OnboardingForm
 from core.favorite_views import favorite_context
@@ -144,6 +145,9 @@ def map_view(request):
         visible_events(Event.objects.filter(end_at__gt=timezone.now()), request.user),
         request.user,
     ), request.user)
+    active_events = list(active_events)
+    pin_friends = friends_going_people(
+        [event.pk for event in active_events if event.friends_going], request.user)
     event_data = [
         {
             "id": event.pk,
@@ -154,6 +158,7 @@ def map_view(request):
             "longitude": float(event.longitude),
             "price": event.price_label,
             "friends_going": event.friends_going,  # person icon on the pin (#85)
+            "friends_going_people": pin_friends.get(event.pk, []),  # avatars (#114)
         }
         for event in active_events
     ]
@@ -233,16 +238,13 @@ def event_photo(request, object_key):
 @never_cache
 @require_http_methods(["POST"])
 def generate_event_image(request):
-    prompt = (request.POST.get("prompt") or "").strip()
-    if not prompt:
-        name = (request.POST.get("name") or "").strip()
-        description = (request.POST.get("description") or "").strip()
-        prompt = "Create an attractive event poster image"
-        if name:
-            prompt += f" for {name}"
-        if description:
-            prompt += f": {description}"
-        prompt += ". Do not include text or logos."
+    # Every image follows the Yale illustration style (#122); a custom prompt
+    # only replaces the subject, never the style.
+    prompt = event_image_prompt(
+        name=request.POST.get("name", ""),
+        description=request.POST.get("description", ""),
+        subject=request.POST.get("prompt", ""),
+    )
     try:
         data, content_type = llm.generate_image(prompt)
         if content_type not in ("image/png", "image/jpeg"):
