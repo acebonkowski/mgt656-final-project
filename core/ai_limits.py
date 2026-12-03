@@ -72,3 +72,22 @@ def reserve(user, kind, now=None):
     now = now or timezone.now()
     check(user, kind, now)
     return AIUsage.objects.create(user=user, kind=kind, created_at=now)
+
+
+def global_remaining(now=None):
+    """Calls left today under the app-wide cap (never below zero)."""
+    now = now or timezone.now()
+    used = AIUsage.objects.filter(created_at__gte=start_of_day(now)).count()
+    return max(settings.AI_GLOBAL_DAILY_LIMIT - used, 0)
+
+
+def reserve_system(kind, now=None):
+    """Reserve a call made by the app itself, not for a user (#123).
+
+    Only the app-wide daily cap applies; the call is recorded with no user.
+    Raises LimitReached when the cap is used up.
+    """
+    now = now or timezone.now()
+    if not global_remaining(now):
+        raise LimitReached("The app-wide daily AI limit is reached. Try again tomorrow.")
+    return AIUsage.objects.create(user=None, kind=kind, created_at=now)
