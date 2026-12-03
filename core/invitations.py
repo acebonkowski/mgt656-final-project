@@ -194,3 +194,24 @@ def sent_by_event(user, now=None):
             "resend_refusal": refusal,
         })
     return list(groups.values())
+
+
+def open_sent(user, now=None):
+    """
+    Sent mode of the Invitations box (#117): the user's sent invitations that
+    are still open (the friend has not answered) for events that have not
+    ended, one group per event, soonest first.
+    """
+    now = now or timezone.now()
+    invitations = (
+        with_status(EventInvitation.objects.filter(sender=user, event__end_at__gt=now))
+        .filter(status__isnull=True)
+        .select_related("event", "recipient__profile")
+        .order_by("event__start_at", "event_id", "recipient__profile__display_name", "pk")
+    )
+    groups = OrderedDict()
+    for invitation in invitations:
+        groups.setdefault(invitation.event_id, {"event": invitation.event, "recipients": []})[
+            "recipients"
+        ].append(invitation.recipient)
+    return list(groups.values())
