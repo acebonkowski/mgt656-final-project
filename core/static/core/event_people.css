@@ -1,0 +1,140 @@
+/* Host and attendees pills (#120) at the top of the event page and the map's
+   event window. Same look as the friends pill on map pins (#114): lilac,
+   rounded, overlapping avatars. Spacing comes from the #111 tokens. */
+
+.event-people {
+  --people-lilac: #b98cff;
+  --people-lilac-ink: #170a2b;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 var(--space-row-gap, 0.9rem);
+}
+
+.people-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem 0.3rem 0.3rem;
+  border-radius: 999px;
+  background: var(--people-lilac);
+  color: var(--people-lilac-ink);
+  font-size: 0.95rem;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: 0 0.15rem 0.45rem rgba(0, 0, 0, 0.35);
+}
+
+.people-pill-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.people-pill-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--people-lilac);
+  border-radius: 50%;
+  object-fit: cover;
+  background: #7c4dff;
+  color: #fff;
+}
+
+.people-pill-avatars {
+  display: inline-flex;
+  flex: none;
+}
+
+.people-pill-avatars .people-pill-avatar + .people-pill-avatar {
+  margin-left: -0.6rem; /* stacked, overlapping */
+}
+
+/* The first avatar sits on top. */
+.people-pill-avatars .people-pill-avatar:nth-child(1) { position: relative; z-index: 3; }
+.people-pill-avatars .people-pill-avatar:nth-child(2) { position: relative; z-index: 2; }
+.people-pill-avatars .people-pill-avatar:nth-child(3) { position: relative; z-index: 1; }
+
+a.people-pill:hover .people-pill-text,
+.attendees-pill summary:hover .people-pill-text {
+  text-decoration: underline;
+}
+
+a.people-pill:focus-visible,
+.attendees-pill summary:focus-visible {
+  outline: 3px solid #4da3ff;
+  outline-offset: 2px;
+}
+
+.attendees-pill summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.attendees-pill summary::-webkit-details-marker {
+  display: none;
+}
+
+.attendees-pill summary::after {
+  content: "▾";
+  margin-left: 0.1rem;
+  font-size: 0.8rem;
+}
+
+.attendees-pill[open] {
+  flex-basis: 100%; /* the list gets the full width below the pills */
+}
+
+.attendees-pill[open] summary::after {
+  content: "▴";
+}
+
+.attendees-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(185, 140, 255, 0.45);
+  border-radius: 0.8rem;
+  background: rgba(185, 140, 255, 0.08);
+  list-style: none;
+}
+
+.attendees-list a,
+.attendees-list .attendee {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: var(--map-text);
+  text-decoration: none;
+}
+
+.attendees-list a:hover > span,
+.attendees-list a:focus-visible > span {
+  text-decoration: underline;
+}
+
+.attendees-list img {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #1f2f4a;
+}
+
+.attendee-tag {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(185, 140, 255, 0.2);
+  color: var(--people-lilac);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

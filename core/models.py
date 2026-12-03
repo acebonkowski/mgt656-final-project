@@ -175,12 +175,14 @@ class Event(models.Model):
 class AIUsage(models.Model):
     """
     One row per OpenRouter call made for a user (#36), including failed calls,
-    since they still use credits. Counted by core.ai_limits.
+    since they still use credits. Counted by core.ai_limits. System calls,
+    like the image backfill (#123), have no user.
     """
 
     class Kind(models.TextChoices):
         SEARCH = "search", "AI search message"
         IMAGE_SEARCH = "image_search", "AI search with an image"
+        IMAGE_GENERATION = "image_generation", "AI event image generation"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

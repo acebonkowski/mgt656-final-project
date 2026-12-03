@@ -32,7 +32,8 @@ class FriendsGoingTestCase(TestCase):
         return self.client.get(f"/events/{self.event.pk}/{suffix}")
 
     def listed(self, response):
-        return [p["name"] for p in response.context["friends_going"]]
+        """Friends in the attendees pill (#120 replaced the #85 list on the page)."""
+        return [p["name"] for p in response.context["attendees"] if p["is_friend"]]
 
     def pin_count(self, event=None):
         event = event or self.event
@@ -48,7 +49,7 @@ class FriendsGoingTestCase(TestCase):
 class CountAndListTests(FriendsGoingTestCase):
     def test_the_count_is_friends_with_going_only(self):
         response = self.page()
-        self.assertContains(response, "2 friends going")
+        self.assertContains(response, "· 2 friends")
         self.assertEqual(self.pin_count(), 2)
         self.assertEqual(self.search_count(), 2)
 
@@ -75,11 +76,14 @@ class CountAndListTests(FriendsGoingTestCase):
         EventAttendance.objects.create(user=self.bea, event=hosted, status="going")  # old data
         self.client.get("/map/")
         self.assertEqual(self.pin_count(hosted), 1)
-        self.assertEqual(self.listed(self.client.get(f"/events/{hosted.pk}/")), ["Bea"])
+        # On the page a hosting friend is in the host pill, not the attendees (#120).
+        response = self.client.get(f"/events/{hosted.pk}/")
+        self.assertEqual(response.context["event_host"]["name"], "Bea")
+        self.assertEqual(self.listed(response), [])
 
     def test_a_change_to_not_going_drops_the_friend(self):
         EventAttendance.objects.filter(user=self.bea, event=self.event).update(status="not_going")
-        self.assertContains(self.page(), "1 friend going")
+        self.assertContains(self.page(), "· 1 friend<")
         self.assertEqual(self.listed(self.page()), ["Cy"])
         self.assertEqual(self.pin_count(), 1)
 
@@ -92,7 +96,7 @@ class CountAndListTests(FriendsGoingTestCase):
 
     def test_the_event_window_shows_the_same_list(self):
         response = self.page("popup/")
-        self.assertContains(response, "2 friends going")
+        self.assertContains(response, "· 2 friends")
         self.assertEqual(self.listed(response), ["Bea", "Cy"])
 
     def test_the_count_and_list_agree(self):
@@ -111,7 +115,7 @@ class LoggedOutTests(FriendsGoingTestCase):
         response = self.page()
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "friends going")
-        self.assertEqual(response.context["friends_going"], [])
+        self.assertEqual(response.context["attendees"], [])
         anonymous = Event.objects.filter(pk=self.event.pk)
         from django.contrib.auth.models import AnonymousUser
         self.assertEqual(friends.with_friends_going(anonymous, AnonymousUser()).get().friends_going, 0)

@@ -32,6 +32,30 @@ def user_from_photo_token(token):
         return None
 
 
+def initials(user):
+    """Up to two letters for an avatar without a photo (#114): "Maya Chen" -> "MC"."""
+    name = display_name(user) or ""
+    words = [word for word in name.split("@")[0].replace(".", " ").split() if word[:1].isalnum()]
+    if not words:
+        return "?"
+    letters = words[0][0] + (words[-1][0] if len(words) > 1 else "")
+    return letters.upper()
+
+
+def pin_person(user):
+    """
+    A friend on a map pin (#114): JSON-safe. `photo_url` is None without a
+    photo, so the pin shows initials instead of the default bulldog.
+    """
+    profile = getattr(user, "profile", None)
+    has_photo = bool(profile and profile.photo_reference)
+    return {
+        "name": display_name(user),
+        "initials": initials(user),
+        "photo_url": photo_url(user) if has_photo else None,
+    }
+
+
 def display_name(user):
     profile = getattr(user, "profile", None)
     if profile is not None and profile.display_name:
