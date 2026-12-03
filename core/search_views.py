@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from core.dates import us_datetime
 from core.friends import friends_going_people
 from core.search import EventSearchForm
 
@@ -37,6 +38,7 @@ def event_json(event, friends_going_people=()):
         "category_label": event.get_category_display(),
         "start_at": event.start_at.astimezone(NEW_YORK).isoformat(),
         "end_at": event.end_at.astimezone(NEW_YORK).isoformat(),
+        "start_label": us_datetime(event.start_at),  # "Dec 1, 2026 · 7:00 PM" (#121)
         "image_url": event.image_url,  # the default bulldog when there is none (#79)
         # Same key the map's own event list uses (#32).
         "url": reverse("event_detail", kwargs={"event_id": event.pk}),
