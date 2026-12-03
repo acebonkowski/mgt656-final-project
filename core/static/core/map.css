@@ -186,14 +186,6 @@ body {
   background: #2868a8;
 }
 
-.poi-marker--restaurant {
-  background: #c45036;
-}
-
-.poi-marker--bar {
-  background: #7d55a5;
-}
-
 .poi-legend {
   position: absolute;
   left: max(0.75rem, env(safe-area-inset-left));

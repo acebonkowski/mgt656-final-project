@@ -116,3 +116,39 @@ class ImageRequiredTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["image"].startswith("data:image/png;base64,"))
         generate.assert_called_once()
+
+
+class GeneratingAnimationOnlyTests(TestCase):
+    """While an image generates, only the spinner shows (#124)."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username="spinner@yale.edu")
+        self.client.force_login(user)
+        html = self.client.get("/map/").content.decode()
+        self.overlay = html.split('id="event-image-loading"', 1)[1].split("</div>", 1)[0]
+        self.html = html
+        self.source = static_source("core/map.js")
+
+    def test_overlay_shows_only_the_spinner_without_text(self):
+        self.assertIn('<span class="spinner" aria-hidden="true"></span>', self.overlay)
+        visible_text = re.sub(r"<[^>]+>", "", self.overlay.split(">", 1)[1]).strip()
+        self.assertEqual(visible_text, "")
+        self.assertNotIn("Generating", self.overlay)
+
+    def test_status_is_announced_to_screen_readers_only(self):
+        status = re.search(r'<span id="event-image-status"([^>]*)>(.*?)</span>', self.html)
+        self.assertIsNotNone(status)
+        attributes = status.group(1)
+        self.assertIn('class="visually-hidden"', attributes)
+        self.assertIn('role="status"', attributes)
+        self.assertIn('aria-live="polite"', attributes)
+        self.assertNotIn("hidden>", attributes + ">")  # never hidden, so it is announced
+        self.assertTrue(finders.find("core/search.css"))
+        self.assertIn(".visually-hidden {", static_source("core/search.css"))
+
+    def test_script_fills_the_status_while_loading_and_clears_it(self):
+        self.assertIn('document.getElementById("event-image-status")', self.source)
+        self.assertIn('loadingStatus.textContent = on ? "Generating image…" : "";', self.source)
+        self.assertIn("setLoading(true);", self.source)
+        self.assertIn("setLoading(false);", self.source)
+        self.assertNotIn("loading.hidden = false", self.source)

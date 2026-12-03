@@ -221,6 +221,12 @@
     var sources = document.getElementById("event-image-sources");
     var aiButton = document.getElementById("event-image-ai");
     var loading = document.getElementById("event-image-loading");
+    // Screen-reader-only status (#124): the spinner shows no text.
+    var loadingStatus = document.getElementById("event-image-status");
+    function setLoading(on) {
+      loading.hidden = !on;
+      if (loadingStatus) loadingStatus.textContent = on ? "Generating image…" : "";
+    }
     var error = document.getElementById("event-image-error");
     var preview = document.getElementById("event-image-preview");
     var previewImage = document.getElementById("event-image-preview-img");
@@ -315,7 +321,7 @@
         body.set("description", description ? description.value : "");
         error.hidden = true;
         setMenu(false);
-        loading.hidden = false;
+        setLoading(true);
         aiButton.disabled = true;
         fetch(imageMenu.dataset.generateUrl, {
           method: "POST",
@@ -339,7 +345,7 @@
           error.textContent = caught.message || "Image generation failed.";
           error.hidden = false;
         }).then(function () {
-          loading.hidden = true;
+          setLoading(false);
           aiButton.disabled = false;
         });
       });
