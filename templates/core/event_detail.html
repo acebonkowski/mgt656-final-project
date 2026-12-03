@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
   <link rel="stylesheet" href="{% static 'core/map.css' %}?v=invitations-86">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
+  <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
 </head>
 <body class="event-detail-page">
@@ -43,6 +44,7 @@
     </ul>
   {% endif %}
   <article class="event-detail">
+    {% include "core/_event_people.html" %}
     {% if not popup and user.is_authenticated and user.pk == event.creator_id %}
       <nav class="event-owner-actions" aria-label="Event actions">
         <a href="{% url 'edit_event' event.pk %}">Edit</a>
@@ -52,7 +54,6 @@
         </form>
       </nav>
     {% endif %}
-    {% include "core/_friends_going.html" %}
     {# Field order is fixed by #32: image, name + description, category, date & time, location, price, link. #}
     <img class="event-detail-image" src="{{ event.image_url }}" alt=""
          data-fallback="{% static 'core/img/default-event.svg' %}">

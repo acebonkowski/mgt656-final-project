@@ -19,13 +19,13 @@ from django.utils.http import urlencode
 from django.utils.text import slugify
 
 from core.header import profile_menu_context
-from core.friends import friends_going_to, with_friends_going
+from core.friends import with_friends_going
 from core.invitation_views import invitation_box_context, invite_context
-from core.people import person
 from core.forms import EventForm, OnboardingForm
 from core.favorite_views import favorite_context
 from core.attendance import can_answer, exclude_not_going
 from core.visibility import can_view, visible_events
+from core.event_people import people_context
 from core.ics import build_ics
 from accounts import usernames
 from accounts.middleware import mark_username_set
@@ -310,11 +310,6 @@ def duplicate_event(request):
     })
 
 
-def friends_going_context(request, event):
-    """"X friends going" at the top of the event page and popup (#85)."""
-    return {"friends_going": [person(friend) for friend in friends_going_to(event, request.user)]}
-
-
 def going_context(request, event):
     """Going dropdown state (#84): who sees it, and the user's saved answer."""
     user = request.user
@@ -349,7 +344,7 @@ def event_detail(request, event_id):
         "event": event,
         "popup": False,
         **going_context(request, event),
-        **friends_going_context(request, event),
+        **people_context(request, event),
         **invite_context(request, event),
         **favorite_context(request, event),
         "share_url": request.build_absolute_uri(page_path),
@@ -379,7 +374,7 @@ def event_detail_popup(request, event_id):
         "event": event,
         "popup": True,
         **going_context(request, event),
-        **friends_going_context(request, event),
+        **people_context(request, event),
         **invite_context(request, event),
         **favorite_context(request, event),
     })

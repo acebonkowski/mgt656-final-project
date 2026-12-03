@@ -1,0 +1,38 @@
+{# Host and attendees (#120): pills at the very top of the event page and the map's event window, logged-in viewers only. The attendees list is a <details>, so it works in the event window, where injected scripts don't run. #}
+{% if user.is_authenticated %}{% if event_host or event.source or attendees %}
+<div class="event-people">
+  {% if event_host %}
+    {% if event_host.linked %}<a class="people-pill host-pill" href="{% url 'profile_page' event_host.username %}">{% else %}<span class="people-pill host-pill">{% endif %}
+      <img class="people-pill-avatar" src="{{ event_host.photo_url }}" alt="" width="28" height="28" loading="lazy">
+      <span class="people-pill-text">Hosted by <strong>{% if event_host.is_viewer %}you{% else %}{{ event_host.name }}{% endif %}</strong></span>
+    {% if event_host.linked %}</a>{% else %}</span>{% endif %}
+  {% elif event.source %}
+    <span class="people-pill host-pill host-pill--source">
+      <span class="people-pill-avatar people-pill-icon" aria-hidden="true">
+        <svg focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>
+      </span>
+      <span class="people-pill-text">From <strong>{{ event.source_label }}</strong></span>
+    </span>
+  {% endif %}
+  {% if attendees %}
+    <details class="attendees-pill" id="attendees-{{ event.pk }}">
+      <summary class="people-pill">
+        <span class="people-pill-avatars" aria-hidden="true">
+          {% for p in attendee_avatars %}<img class="people-pill-avatar" src="{{ p.photo_url }}" alt="" width="28" height="28" loading="lazy">{% endfor %}
+        </span>
+        <span class="people-pill-text"><strong class="attendees-count">{{ attendees|length }} going</strong>{% if attendee_friend_count %}<span class="attendees-friends"> · {{ attendee_friend_count }} friend{{ attendee_friend_count|pluralize }}</span>{% endif %}</span>
+      </summary>
+      <ul class="attendees-list">
+        {% for p in attendees %}
+          <li>
+            {% if p.is_friend and p.username %}<a href="{% url 'profile_page' p.username %}">{% else %}<span class="attendee">{% endif %}
+              <img src="{{ p.photo_url }}" alt="" width="32" height="32" loading="lazy">
+              <span>{{ p.name }}{% if p.is_viewer %} (you){% elif p.is_friend %} <span class="attendee-tag">Friend</span>{% endif %}</span>
+            {% if p.is_friend and p.username %}</a>{% else %}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</div>
+{% endif %}{% endif %}
