@@ -487,21 +487,12 @@ class GlassIconBarTests(TestCase):
         filt = self.source.split('filtersToggle.addEventListener("click", function () {', 1)[1].split("});", 1)[0]
         self.assertIn("openFilters(", filt)
 
-    def test_glass_is_translucent_and_blurred_with_a_legible_fallback(self):
-        glass = self.css.split("@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {", 1)
-        self.assertEqual(len(glass), 2, "glass @supports block missing")
-        rule = glass[1].split(".search-panel {", 1)[1].split("}", 1)[0]
-        self.assertIn("background: var(--search-panel-glass);", rule)
-        self.assertIn("-webkit-backdrop-filter: blur(", rule)
-        self.assertIn("\n    backdrop-filter: blur(", rule)
-        def alpha(name):
-            return float(re.search(rf"--{name}: rgba\([^)]*, ([0-9.]+)\)", self.css).group(1))
-
-        self.assertLess(alpha("search-panel-glass"), 1)
-        # Without backdrop-filter the panel stays close to opaque.
-        self.assertGreaterEqual(alpha("search-panel-solid"), 0.9)
+    def test_panel_uses_the_shared_glass_class(self):
+        # #65's one-off glass moved to theme.css's .glass (#110).
+        self.assertIn('class="search-panel glass"', self.html)
         base = self.css.split(".search-panel {", 1)[1].split("}", 1)[0]
-        self.assertIn("background: var(--search-panel-solid);", base)
+        self.assertNotIn("background", base)
+        self.assertNotIn("backdrop-filter", self.css)
 
     def test_no_later_rule_paints_the_panel_opaque(self):
         desktop = self.css.split("@media (min-width: 768px) {", 1)[1].split("@supports", 1)[0]

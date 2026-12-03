@@ -709,7 +709,7 @@ class MapScreenWithoutKeyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<h1 class="visually-hidden">Find Events in New Haven</h1>')
         self.assertTrue(response.context["map_enabled"])
-        self.assertContains(response, '<p id="map-fallback" class="fallback" role="status" hidden>')
+        self.assertContains(response, '<p id="map-fallback" class="fallback glass" role="status" hidden>')
         self.assertContains(response, "core/map_provider.js")
 
     def test_missing_local_tiles_show_the_fallback(self):
