@@ -1092,7 +1092,7 @@ span.time12 input.time12-minute {
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.4rem 0.9rem;
+  padding: 0.6rem var(--space-panel-pad);
   font-weight: 700;
   cursor: pointer;
 }
@@ -1115,14 +1115,14 @@ span.time12 input.time12-minute {
   font-size: 0.75rem;
 }
 
-.invitations-body { max-height: calc(min(70vh, 34rem) - 44px); overflow-y: auto; padding: 0 0.9rem 0.9rem; }
+.invitations-body { max-height: calc(min(70vh, 34rem) - 44px); overflow-y: auto; padding: 0 var(--space-panel-pad) var(--space-panel-pad); }
 /* View All sits in the header row; positioned against the box so it does not scroll with the list. */
-.invitations-head { position: absolute; top: 0; right: 0.9rem; display: flex; align-items: center; min-height: 44px; pointer-events: none; }
+.invitations-head { position: absolute; top: 0; right: var(--space-panel-pad); display: flex; align-items: center; min-height: calc(44px + 0.4rem); pointer-events: none; }
 .invitations-view-all { position: relative; z-index: 1; pointer-events: auto; color: #4da3ff; font-weight: 600; text-decoration: none; }
 .invitations-messages { list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.9rem; }
 .invitations-message--error { color: #f2727f; }
-.invitation-list { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-.invitation { padding-top: 0.7rem; border-top: 1px solid rgba(230, 236, 245, 0.12); }
+.invitation-list { display: grid; gap: var(--space-row-gap); margin: 0; padding: 0; list-style: none; }
+.invitation { padding-top: var(--space-row-gap); border-top: 1px solid rgba(230, 236, 245, 0.12); }
 .invitation:first-child { padding-top: 0; border-top: 0; }
 .invitation-event { display: block; color: var(--map-text); font-weight: 700; text-decoration: none; }
 .invitation-when,
