@@ -1,4 +1,4 @@
-{% load tz toast_tags %}
+{% load tz toast_tags date_tags %}
 {# Envelope (#115), top left: closed with a counter while an invitation has no answer, open when none. #}
 <button type="button" class="invitations-toggle glass" aria-controls="invitations"
         aria-expanded="{% if unanswered_invitations %}true{% else %}false{% endif %}"
@@ -50,7 +50,7 @@
       <ul class="invitation-list">
         {% for item in invitation_items %}
           <li class="invitation" id="invitation-{{ item.invitation.pk }}">
-            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|us_date }} · {{ item.event.start_at|date:"g:i A" }}</time>{% endtimezone %}
             <a class="invitation-event" href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
             <p class="invitation-from">From {{ item.sender.name }}{% if item.invitation.note %}: “{{ item.invitation.note }}”{% endif %}</p>
             <form class="invitation-reply" method="post" action="{% url 'reply_invitation' item.invitation.pk %}">
@@ -79,7 +79,7 @@
       <ul class="invitation-list">
         {% for item in sent_items %}
           <li class="invitation invitation--sent">
-            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|date:"D, M j · g:i A" }}</time>{% endtimezone %}
+            {% timezone "America/New_York" %}<time class="invitation-when" datetime="{{ item.event.start_at|date:'c' }}">{{ item.event.start_at|us_date }} · {{ item.event.start_at|date:"g:i A" }}</time>{% endtimezone %}
             <a class="invitation-event" href="{% url 'event_detail' item.event.pk %}">{{ item.event.name }}</a>
             <p class="invitation-from">Waiting on {{ item.waiting_on }}</p>
           </li>
