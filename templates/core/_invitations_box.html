@@ -1,4 +1,4 @@
-{% load tz %}
+{% load tz toast_tags %}
 {# Envelope (#115), top left: closed with a counter while an invitation has no answer, open when none. #}
 <button type="button" class="invitations-toggle glass" aria-controls="invitations"
         aria-expanded="{% if unanswered_invitations %}true{% else %}false{% endif %}"
@@ -40,11 +40,11 @@
       <button type="button" data-mode="sent" aria-pressed="false" aria-controls="invitations-sent"
               data-view-all="{% url 'invitations' %}?tab=sent">Sent</button>
     </div>
-    {% if messages %}
+    {% with box_messages=messages|without_toasts %}{% if box_messages %}
       <ul class="invitations-messages" role="status" aria-live="polite">
-        {% for message in messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
+        {% for message in box_messages %}<li class="invitations-message--{{ message.tags }}">{{ message }}</li>{% endfor %}
       </ul>
-    {% endif %}
+    {% endif %}{% endwith %}
     <div class="invitations-mode" id="invitations-received">
     {% if invitation_items %}
       <ul class="invitation-list">

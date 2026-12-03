@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -474,6 +475,7 @@ def delete_event(request, event_id):
     if event.creator_id != request.user.pk:
         raise PermissionDenied
     event.delete()
+    messages.success(request, "Event deleted", extra_tags="toast")  # toast on the map (#127)
     return redirect("map")
 
 
