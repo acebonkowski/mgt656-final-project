@@ -1123,11 +1123,48 @@ span.time12 input.time12-minute {
 .event-messages li { padding: 0.7rem 1rem; border: 1px solid #4da3ff; border-radius: 0.7rem; background: #1f2f4a; }
 .event-messages .event-message--error { border-color: #f2727f; background: #3a1820; }
 
-/* Invitations box on the map (#86): bottom right, above the map. */
+/* Envelope (#115): top left, in the row with Create and the profile menu.
+   Desktop: to the right of the side panel, open or collapsed. */
+.map-screen {
+  --invitations-top: max(0.75rem, env(safe-area-inset-top));
+  --invitations-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+.invitations-toggle {
+  position: absolute;
+  top: var(--invitations-top);
+  left: var(--invitations-left);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--map-text);
+  cursor: pointer;
+}
+
+.invitations-toggle:focus-visible { outline: 3px solid #4da3ff; outline-offset: 2px; }
+.invitations-toggle .invitations-count { position: absolute; top: -0.3rem; right: -0.3rem; }
+
+@media (min-width: 768px) {
+  .map-screen {
+    --invitations-left: calc(var(--search-panel-width) + 0.75rem);
+  }
+
+  /* The collapsed side panel floats 1rem in from the left at the same width. */
+  .map-screen.search-collapsed {
+    --invitations-left: calc(max(1rem, env(safe-area-inset-left)) + var(--search-panel-width) + 0.75rem);
+  }
+}
+
+/* Invitations box on the map (#86), below the envelope (#115). */
 .invitations-box {
   position: absolute;
-  right: max(0.75rem, env(safe-area-inset-right));
-  bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+  top: calc(var(--invitations-top) + 48px + 0.5rem);
+  left: var(--invitations-left);
   z-index: 3;
   width: min(22rem, calc(100vw - 1.5rem));
   /* The list below the header scrolls, so the header needs no fill of its
@@ -1152,18 +1189,7 @@ span.time12 input.time12-minute {
 .invitations-box button:focus-visible,
 .invitations-box input:focus-visible { outline: 3px solid #4da3ff; outline-offset: 2px; }
 
-.invitations-box .friend-request-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.25rem;
-  min-height: 1.25rem;
-  padding: 0.05rem 0.35rem;
-  border-radius: 999px;
-  background: #b91c1c;
-  color: #fff;
-  font-size: 0.75rem;
-}
+.invitations-box[hidden] { display: none; }
 
 .invitations-body { max-height: calc(min(70vh, 34rem) - 44px); overflow-y: auto; padding: 0 var(--space-panel-pad) var(--space-panel-pad); }
 /* View All sits in the header row; positioned against the box so it does not scroll with the list. */
