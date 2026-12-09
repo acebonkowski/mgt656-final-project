@@ -139,3 +139,25 @@ class SeedGraderAccountsCompleteTests(TestCase):
         (_, err), _ = run_seed_with_storage()
         self.assertIn("Username 'kyle' is not available", err)
         self.assertEqual(Profile.objects.get(user=other).username, "kyle")
+
+    def test_events_get_the_bundled_cover_in_the_event_bucket(self):
+        for event in Event.objects.all():
+            self.assertRegex(event.image, r"^events/\d+/[0-9a-f]{32}\.jpg$")
+            self.assertNotEqual(event.image_url, "/static/core/img/default-event.svg")
+
+    def test_cover_is_uploaded_to_the_event_bucket_once(self):
+        Event.objects.update(image="default")
+        _, upload = run_seed_with_storage()
+        buckets = [call.kwargs.get("bucket") for call in upload.call_args_list if call.args[2] == "image/jpeg"]
+        self.assertEqual(buckets, [settings.SUPABASE_EVENT_PHOTO_BUCKET] * 2)
+
+    def test_storage_outage_leaves_the_default_event_image(self):
+        ProfilePhoto.objects.all().delete()
+        User.objects.all().delete()
+        Event.objects.all().delete()
+        with mock.patch("accounts.management.commands.seed.photo_storage.upload",
+                        side_effect=StorageUnavailable):
+            out, err = StringIO(), StringIO()
+            call_command("seed", stdout=out, stderr=err)
+        self.assertIn("skipped the grader event cover", err.getvalue())
+        self.assertEqual(set(Event.objects.values_list("image", flat=True)), {"default"})

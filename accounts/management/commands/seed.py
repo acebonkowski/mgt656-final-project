@@ -11,6 +11,7 @@ schools/programs, fake student profiles and the graders' profile fields here.
 
 from datetime import timedelta
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
@@ -28,6 +29,7 @@ from core.yale_catalog import seed_catalog
 
 # What the graders see (#164). Usernames are fixed so Kyle can find the accounts.
 ADMIN_USERNAME, MEMBER_USERNAME = "kyle", "demo"
+COVER_PATH = Path(__file__).resolve().parents[3] / "core/static/core/img/seed-event-cover.jpg"
 OLD_SEEDED_USERNAMES = ("demo.admin", "demo.student")  # from #95; replaced, anything else is kept
 
 
@@ -120,24 +122,41 @@ class Command(BaseCommand):
             if event.creator_id != user.pk:
                 event.creator = user
                 event.save(update_fields=["creator"])
+            self._seed_event_cover(event)
             return
         start = (now + timedelta(days=14)).replace(hour=23, minute=0, second=0, microsecond=0)
         fields = dict(
-            image=DEFAULT_EVENT_IMAGE,
-            name=f"Welcome mixer hosted by {profile.display_name}",
-            description="A demo event so this account looks complete.",
+            name="The Annual Yale SOM Party",
+            description="Good times, music and friends. No case studies. Hosted by Prof. Kyle Jensen.",
             category=Event.Category.SOCIAL_COMMUNITY,
             start_at=start, end_at=start + timedelta(hours=2),
             location=f"Yale School of Management, 165 Whitney Ave ({user.username})",
             latitude="41.3166", longitude="-72.9216",
             creator=user, visibility=Event.Visibility.EVERYONE,
         )
-        if event:
+        if event:  # keeps its cover image
             for name, value in fields.items():
                 setattr(event, name, value)
             event.save()
         else:
-            Event.objects.create(source="seed", external_id=key, **fields)
+            event = Event.objects.create(
+                source="seed", external_id=key, image=DEFAULT_EVENT_IMAGE, **fields)
+        self._seed_event_cover(event)
+
+    def _seed_event_cover(self, event):
+        """Upload the bundled cover once. Without storage the event keeps the default image."""
+        if event.image != DEFAULT_EVENT_IMAGE:
+            return
+        key = f"events/{event.creator_id}/{uuid4().hex}.jpg"
+        try:
+            photo_storage.upload(key, COVER_PATH.read_bytes(), "image/jpeg",
+                                 bucket=settings.SUPABASE_EVENT_PHOTO_BUCKET)
+        except photo_storage.StorageUnavailable:
+            self.stderr.write(self.style.WARNING(
+                "Photo storage is not configured or unavailable: skipped the grader event cover."))
+            return
+        event.image = key
+        event.save(update_fields=["image"])
 
     def _seed_search(self, user):
         """One recurring search (a saved Ask AI query, #37/#93) if the account has none."""
