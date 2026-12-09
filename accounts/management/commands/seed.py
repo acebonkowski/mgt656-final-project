@@ -9,14 +9,26 @@ the Welcome screen with the fixed code from GRADER_FIXED_OTP. #7 adds the Yale
 schools/programs, fake student profiles and the graders' profile fields here.
 """
 
+from datetime import timedelta
+from io import BytesIO
+from uuid import uuid4
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
+from accounts import usernames
 from accounts.models import Profile
+from core import photo_storage
+from core.models import DEFAULT_EVENT_IMAGE, Event, ProfilePhoto, Program, SavedSearch
+from core.saved_searches import save_search
 from core.yale_catalog import seed_catalog
-from core.models import Program
+
+# What the graders see (#164). Usernames are fixed so Kyle can find the accounts.
+ADMIN_USERNAME, MEMBER_USERNAME = "kyle", "demo"
+OLD_SEEDED_USERNAMES = ("demo.admin", "demo.student")  # from #95; replaced, anything else is kept
 
 
 class Command(BaseCommand):
@@ -51,12 +63,85 @@ class Command(BaseCommand):
         profile, _ = Profile.objects.get_or_create(user=user)
         if not profile.display_name:
             profile.display_name = "Demo administrator" if is_admin else "Demo student"
-        if not profile.username:
-            profile.username = "demo.admin" if is_admin else "demo.student"
+        self._set_username(profile, ADMIN_USERNAME if is_admin else MEMBER_USERNAME)
         if not profile.program_id:
             profile.program = Program.objects.get(
                 school__name="School of Management", name="Master of Business Administration (M.B.A.)")
         profile.onboarding_complete = True
         profile.save()
+        self._seed_photo(profile)
+        self._seed_event(user, profile)
+        self._seed_search(user)
         role = "admin" if is_admin else "member"
         self.stdout.write(f"{'Created' if created else 'Updated'} {role} grader: {email}")
+
+    def _set_username(self, profile, wanted):
+        if profile.username == wanted or (profile.username and profile.username not in OLD_SEEDED_USERNAMES):
+            return  # already right, or deliberately changed: keep it
+        taken = Profile.objects.filter(username__iexact=wanted).exclude(pk=profile.pk).exists()
+        if taken or wanted in usernames.RESERVED:
+            self.stderr.write(self.style.WARNING(
+                f"Username '{wanted}' is not available; left '{profile.username or '(none)'}' as is."))
+            return
+        profile.username = wanted
+
+    def _seed_photo(self, profile):
+        """Give the profile a generated avatar unless it already has one. Needs photo storage."""
+        if profile.photo_reference and ProfilePhoto.objects.filter(
+                profile=profile, object_key=profile.photo_reference, archived_at=None).exists():
+            return
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (256, 256), "#00356B")  # Yale Blue
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((88, 56, 168, 136), fill="#FFFFFF")
+        draw.ellipse((48, 148, 208, 308), fill="#FFFFFF")
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        key = f"profiles/{profile.user_id}/{uuid4().hex}.png"
+        try:
+            photo_storage.upload(key, buffer.getvalue(), "image/png")
+        except photo_storage.StorageUnavailable:
+            self.stderr.write(self.style.WARNING(
+                "Photo storage is not configured or unavailable: skipped the grader profile photo."))
+            return
+        ProfilePhoto.objects.filter(profile=profile, archived_at=None).update(archived_at=timezone.now())
+        ProfilePhoto.objects.create(profile=profile, object_key=key, content_type="image/png")
+        profile.photo_reference = key
+        profile.save(update_fields=["photo_reference", "updated_at"])
+
+    def _seed_event(self, user, profile):
+        """One event hosted by the account, kept upcoming. Found by a fixed key, so re-runs
+        and database resets never duplicate it (a reset leaves the event without a host)."""
+        now = timezone.now()
+        key = f"grader-{user.username}"
+        event = Event.objects.filter(source="seed", external_id=key).first()
+        if event and event.end_at >= now:
+            if event.creator_id != user.pk:
+                event.creator = user
+                event.save(update_fields=["creator"])
+            return
+        start = (now + timedelta(days=14)).replace(hour=23, minute=0, second=0, microsecond=0)
+        fields = dict(
+            image=DEFAULT_EVENT_IMAGE,
+            name=f"Welcome mixer hosted by {profile.display_name}",
+            description="A demo event so this account looks complete.",
+            category=Event.Category.SOCIAL_COMMUNITY,
+            start_at=start, end_at=start + timedelta(hours=2),
+            location=f"Yale School of Management, 165 Whitney Ave ({user.username})",
+            latitude="41.3166", longitude="-72.9216",
+            creator=user, visibility=Event.Visibility.EVERYONE,
+        )
+        if event:
+            for name, value in fields.items():
+                setattr(event, name, value)
+            event.save()
+        else:
+            Event.objects.create(source="seed", external_id=key, **fields)
+
+    def _seed_search(self, user):
+        """One recurring search (a saved Ask AI query, #37/#93) if the account has none."""
+        if SavedSearch.objects.filter(user=user).exists():
+            return
+        save_search(user, {"q": "career", "category": ["career_networking"]},
+                    label="Career and networking events")

@@ -1,19 +1,32 @@
 from io import StringIO
 
+from unittest import mock
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
 from accounts.models import Profile
+from core.models import Event, ProfilePhoto, SavedSearch
+from core.photo_storage import StorageUnavailable
 
 User = get_user_model()
 
 
 def run_seed():
+    """Seed with photo storage mocked: tests never touch the network."""
     out, err = StringIO(), StringIO()
-    call_command("seed", stdout=out, stderr=err)
+    with mock.patch("accounts.management.commands.seed.photo_storage.upload"):
+        call_command("seed", stdout=out, stderr=err)
     return out.getvalue(), err.getvalue()
+
+
+def run_seed_with_storage():
+    with mock.patch("accounts.management.commands.seed.photo_storage.upload") as upload:
+        out, err = StringIO(), StringIO()
+        call_command("seed", stdout=out, stderr=err)
+    return (out.getvalue(), err.getvalue()), upload
 
 
 @override_settings(GRADER_FIXED_OTP="135790")
@@ -39,9 +52,12 @@ class SeedCommandTests(TestCase):
 
     def test_recreates_everything_after_a_database_reset(self):
         run_seed()
+        ProfilePhoto.objects.all().delete()  # PROTECT on the profile FK, as account deletion does
         User.objects.all().delete()
         run_seed()
         self.assertEqual(User.objects.count(), 2)
+        self.assertEqual(Event.objects.filter(creator__isnull=False).count(), 2)
+        self.assertEqual(Event.objects.count(), 2)
         self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), 2)
 
     def test_restores_grader_roles_if_changed(self):
@@ -56,3 +72,70 @@ class SeedCommandTests(TestCase):
     def test_warns_when_fixed_code_is_missing(self):
         _, err = run_seed()
         self.assertIn("GRADER_FIXED_OTP is not set", err)
+
+
+@override_settings(GRADER_FIXED_OTP="135790")
+class SeedGraderAccountsCompleteTests(TestCase):
+    """#164: both grader accounts have a username, photo, one event and one recurring search."""
+
+    def setUp(self):
+        run_seed_with_storage()
+        self.kyle = User.objects.get(username=settings.GRADER_ADMIN_EMAIL)
+        self.demo = User.objects.get(username=settings.GRADER_MEMBER_EMAIL)
+
+    def test_usernames_are_kyle_and_demo(self):
+        self.assertEqual(self.kyle.profile.username, "kyle")
+        self.assertEqual(self.demo.profile.username, "demo")
+
+    def test_each_account_has_a_photo_stored_and_referenced(self):
+        for user in (self.kyle, self.demo):
+            profile = user.profile
+            self.assertTrue(profile.photo_reference)
+            self.assertTrue(ProfilePhoto.objects.filter(
+                profile=profile, object_key=profile.photo_reference, archived_at=None).exists())
+
+    def test_each_account_has_one_upcoming_event_and_one_recurring_search(self):
+        for user in (self.kyle, self.demo):
+            self.assertEqual(Event.objects.filter(creator=user).count(), 1)
+            self.assertEqual(SavedSearch.objects.filter(user=user).count(), 1)
+
+    def test_running_again_adds_nothing_and_uploads_nothing(self):
+        _, upload = run_seed_with_storage()
+        upload.assert_not_called()
+        self.assertEqual(Event.objects.count(), 2)
+        self.assertEqual(SavedSearch.objects.count(), 2)
+        self.assertEqual(ProfilePhoto.objects.count(), 2)
+
+    def test_a_username_changed_on_purpose_is_kept(self):
+        Profile.objects.filter(pk=self.demo.profile.pk).update(username="grader.m")
+        run_seed_with_storage()
+        self.assertEqual(Profile.objects.get(pk=self.demo.profile.pk).username, "grader.m")
+
+    def test_renames_old_usernames_from_earlier_seeds(self):
+        Profile.objects.filter(pk=self.kyle.profile.pk).update(username="demo.admin")
+        run_seed_with_storage()
+        self.kyle.profile.refresh_from_db()
+        self.assertEqual(self.kyle.profile.username, "kyle")
+
+    def test_photo_storage_outage_does_not_fail_the_seed(self):
+        ProfilePhoto.objects.all().delete()
+        User.objects.all().delete()
+        Event.objects.all().delete()
+        with mock.patch("accounts.management.commands.seed.photo_storage.upload",
+                        side_effect=StorageUnavailable):
+            out, err = StringIO(), StringIO()
+            call_command("seed", stdout=out, stderr=err)
+            out, err = out.getvalue(), err.getvalue()
+        self.assertIn("Seed complete.", out)
+        self.assertIn("skipped the grader profile photo", err)
+        self.assertEqual(Event.objects.count(), 2)
+        self.assertEqual(SavedSearch.objects.count(), 2)
+        self.assertEqual(ProfilePhoto.objects.count(), 0)
+
+    def test_warns_and_keeps_going_if_a_username_is_taken_by_someone_else(self):
+        Profile.objects.filter(pk=self.kyle.profile.pk).update(username="demo.admin")
+        other = User.objects.create_user(username="x@yale.edu")
+        Profile.objects.create(user=other, username="kyle")
+        (_, err), _ = run_seed_with_storage()
+        self.assertIn("Username 'kyle' is not available", err)
+        self.assertEqual(Profile.objects.get(user=other).username, "kyle")
