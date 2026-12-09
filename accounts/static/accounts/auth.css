@@ -172,3 +172,98 @@ input[aria-invalid="true"] {
     padding: 2.5rem 2rem;
   }
 }
+
+/* Landing page on the Welcome screen (#165). Desktop: intro left, login right.
+   Mobile: first-time visitors see the intro full screen, with "Discover now" to
+   reach the login; returning visitors (cookie) get the login directly. */
+.landing-screen {
+  display: block;
+  padding: 0;
+}
+
+.landing {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.landing-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+
+.landing-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.landing-copy h2 {
+  margin: 0 0 1rem;
+  font-size: clamp(2rem, 1.4rem + 3vw, 3.25rem);
+  line-height: 1.1;
+}
+
+.landing-copy p {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.landing-form {
+  margin: 0 auto;
+  align-self: center;
+}
+
+/* Mobile: one view at a time. */
+@media (max-width: 47.99rem) {
+  .landing--intro .landing-form,
+  .landing--login .landing-intro {
+    display: none;
+  }
+
+  .landing--login .landing-form {
+    margin-top: 8vh;
+  }
+
+  .landing-form {
+    width: calc(100% - 2rem);
+  }
+}
+
+/* Desktop: split screen, both sides always visible; no "Discover now". */
+@media (min-width: 48rem) {
+  .landing {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+
+  .landing-intro {
+    padding: 2.5rem 3.5rem;
+    justify-content: flex-start;
+  }
+
+  .landing-copy {
+    margin-block: auto;
+  }
+
+  .landing-discover {
+    display: none;
+  }
+
+  .landing-form {
+    margin: auto;
+    width: 100%;
+  }
+}

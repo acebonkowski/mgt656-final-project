@@ -19,6 +19,7 @@ from accounts.models import Profile
 
 SESSION_EMAIL = "login_email"
 SESSION_NEXT = "login_next"
+RETURNING_COOKIE = "returning_visitor"  # #165: set once someone has moved past the mobile intro
 
 ERRORS = {
     otp.Result.INVALID: "That code isn't right. Check it and try again.",
@@ -39,6 +40,15 @@ def destination_for(user, next_url=None):
         # Accounts from before usernames (#95) choose one first.
         return username_url(next_url)
     return next_url or resolve_url(settings.LOGIN_REDIRECT_URL)
+
+
+def _remember_visitor(request, response):
+    """Mark this browser as returning so mobile skips the intro screen from now on."""
+    response.set_cookie(
+        RETURNING_COOKIE, "1", max_age=365 * 24 * 3600, httponly=True, samesite="Lax",
+        secure=request.is_secure(),
+    )
+    return response
 
 
 def _safe_next(request, value):
@@ -73,7 +83,10 @@ def home(request):
 @require_http_methods(["GET", "POST"])
 def welcome(request):
     if request.user.is_authenticated:
-        return redirect(destination_for(request.user))
+        return _remember_visitor(request, redirect(destination_for(request.user)))
+
+    if request.GET.get("start"):  # "Discover now" on mobile (#165)
+        return _remember_visitor(request, redirect("accounts:welcome"))
 
     next_url = _safe_next(request, request.GET.get("next"))
     if next_url:
@@ -90,11 +103,14 @@ def welcome(request):
             error = str(exc)
         else:
             request.session[SESSION_EMAIL] = email
-            return redirect("accounts:code")
+            return _remember_visitor(request, redirect("accounts:code"))
 
+    # Only first-time visitors on a GET see the mobile intro first (#165).
+    show_intro = request.method == "GET" and RETURNING_COOKIE not in request.COOKIES
     return render(request, "accounts/welcome.html", {
         "email": email,
         "error": error,
+        "show_intro": show_intro,
     }, status=400 if error else 200)
 
 
@@ -109,7 +125,7 @@ def code(request):
     if request.method == "POST":
         result = otp.verify_code(email, request.POST.get("code", ""))
         if result is otp.Result.OK:
-            return redirect(_log_in(request, email))
+            return _remember_visitor(request, redirect(_log_in(request, email)))
         error = ERRORS[result]
 
     return render(request, "accounts/code.html", {
