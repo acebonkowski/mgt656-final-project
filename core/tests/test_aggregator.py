@@ -127,6 +127,44 @@ class AggregatorTests(TestCase):
         classify.assert_called_once()
         self.assertEqual(Event.objects.get(external_id=self.candidate.external_id).category, "talks_panels")
 
+    LONG_TITLE = "Career networking evening with alumni and friends of the school"
+
+    @override_settings(AGGREGATOR_MAX_HEADLINES_PER_RUN=1)
+    def test_long_title_gets_an_ai_headline_that_is_stored(self):
+        long = replace(self.candidate, name=self.LONG_TITLE)
+        with mock.patch.object(enrichment, "ai_headline", return_value="Alumni Career Networking Evening") as headline:
+            result = self.run_batch([long])
+        headline.assert_called_once()
+        self.assertEqual(result["headlines_generated"], 1)
+        self.assertEqual(Event.objects.get().name, "Alumni Career Networking Evening")
+
+    @override_settings(AGGREGATOR_MAX_HEADLINES_PER_RUN=1)
+    def test_headline_failure_falls_back_to_a_word_boundary_cut(self):
+        long = replace(self.candidate, name=self.LONG_TITLE)
+        with mock.patch.object(enrichment, "ai_headline", side_effect=ValueError()):
+            result = self.run_batch([long])
+        self.assertEqual(result["imported"], 1)
+        self.assertEqual(result["headline_failed"], 1)
+        self.assertEqual(Event.objects.get().name, "Career networking evening with alumni and...")
+
+    @override_settings(AGGREGATOR_MAX_HEADLINES_PER_RUN=1)
+    def test_headline_cap_is_per_run_and_short_titles_need_none(self):
+        short = replace(self.candidate, external_id="short", location_text="Hall B", name="Jazz Night")
+        long = replace(self.candidate, name=self.LONG_TITLE)
+        long2 = replace(self.candidate, external_id="second", location_text="Hall C", name=self.LONG_TITLE)
+        with mock.patch.object(enrichment, "ai_headline", return_value="Alumni Networking") as headline:
+            self.run_batch([short, long, long2])
+        headline.assert_called_once()  # not for the short title, not past the cap
+        self.assertEqual(Event.objects.get(external_id="second").name, "Career networking evening with alumni and...")
+
+    @override_settings(AGGREGATOR_MAX_HEADLINES_PER_RUN=0)
+    def test_default_budget_makes_no_headline_calls(self):
+        long = replace(self.candidate, name=self.LONG_TITLE)
+        with mock.patch.object(enrichment, "ai_headline") as headline:
+            self.run_batch([long])
+        headline.assert_not_called()
+        self.assertEqual(Event.objects.get().name, "Career networking evening with alumni and...")
+
     def test_geocoding_cache_and_negative_result(self):
         suggestion = {"address": "Example Hall, New Haven, Connecticut, United States",
                       "latitude": 41.3083, "longitude": -72.9279}
@@ -186,6 +224,29 @@ class AggregatorTests(TestCase):
         with mock.patch("core.llm.chat", return_value='{"category":"made_up"}'):
             with self.assertRaises(ValueError):
                 enrichment.ai_category(self.candidate)
+
+    def headline_for(self, reply, title=LONG_TITLE):
+        candidate = replace(self.candidate, name=title)
+        with mock.patch("core.llm.chat_json", return_value=reply) as chat:
+            result = enrichment.ai_headline(candidate)
+        # The model only ever sees the full title, and the call is structured output.
+        self.assertIn(title, chat.call_args.args[0][1]["content"])
+        return result
+
+    def test_ai_headline_returns_a_valid_reply(self):
+        self.assertEqual(self.headline_for({"headline": "  Alumni  Networking Evening "}), "Alumni Networking Evening")
+
+    def test_ai_headline_rejects_replies_we_will_not_store(self):
+        bad = [{}, {"headline": 5}, {"headline": ""}, {"headline": "x" * 51},
+               {"headline": "Career networking..."}, {"headline": "Career networking\u2026"},
+               {"headline": "Career networking evening with alumni and fri"},  # chopped mid-word
+               ]
+        for reply in bad:
+            with self.subTest(reply=reply), self.assertRaises(ValueError):
+                self.headline_for(reply)
+
+    def test_ai_headline_accepts_a_whole_word_prefix(self):
+        self.assertEqual(self.headline_for({"headline": "Career networking evening"}), "Career networking evening")
 
     def test_image_generation_reuses_validation_and_storage(self):
         from PIL import Image

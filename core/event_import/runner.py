@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import close_old_connections
 from django.utils import timezone
 
-from core.models import Event, EventImportLock
+from core.models import EVENT_NAME_MAX_LENGTH, Event, EventImportLock
 from core.saved_searches import run_saved_searches
 from . import enrichment
 from .persistence import persist_candidates
@@ -78,7 +78,7 @@ def run_import(token, *, sources=DEFAULT_SOURCES, until=None, limit_per_source=N
     now = timezone.now()
     until = until or now + timezone.timedelta(days=settings.AGGREGATOR_WINDOW_DAYS)
     deadline = time.monotonic() + settings.AGGREGATOR_RUN_SECONDS
-    image_attempts = classification_attempts = 0
+    image_attempts = classification_attempts = headline_attempts = 0
     logger.info("event_import start run=%s", token)
     try:
         if not EventImportLock.objects.filter(name="events", token=token).exists():
@@ -129,6 +129,17 @@ def run_import(token, *, sources=DEFAULT_SOURCES, until=None, limit_per_source=N
                             if coordinates is None:
                                 counts["unverified_location"] += 1
                                 continue
+                            if (len(candidate.name) > EVENT_NAME_MAX_LENGTH
+                                    and headline_attempts < settings.AGGREGATOR_MAX_HEADLINES_PER_RUN
+                                    and time.monotonic() < deadline):
+                                headline_attempts += 1  # Failures consume budget too.
+                                try:
+                                    candidate = replace(candidate, name=enrichment.ai_headline(candidate))
+                                    counts["headlines_generated"] += 1
+                                except Exception as exc:
+                                    # persist_candidates cuts the full title on a word boundary instead.
+                                    counts["headline_failed"] += 1
+                                    logger.warning("event_import headline_failed type=%s", type(exc).__name__)
                             result = persist_candidates([candidate], {candidate.external_id: dict(coordinates, price=candidate.price)}, now=timezone.now())
                             counts["imported"] += result["imported"]
                             counts["rejected_duplicates"] += result["duplicates"]
