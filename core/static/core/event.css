@@ -139,11 +139,12 @@
   text-decoration: none;
 }
 
-/* Action row (#118): Calendar (outline) | Send to a friend (filled) | heart.
-   Two equal columns plus a square heart; labels wrap rather than overflow. */
+/* Action row (#118): Calendar (outline) | Send to a friend (filled).
+   Two equal columns; labels wrap rather than overflow. The heart moved to the
+   byline under the image (#167). */
 .event-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.6rem;
   align-items: stretch;
 }
@@ -188,18 +189,6 @@
 .event-action--primary:hover {
   background: #79bbff;
   border-color: #79bbff;
-}
-
-/* The heart fills its grid cell: a square as tall as the buttons. */
-.event-actions .event-favorite {
-  margin: 0;
-}
-
-.event-actions .favorite-button {
-  width: 3.25rem;
-  height: 100%;
-  min-height: 3.25rem;
-  border-radius: 0.75rem;
 }
 
 .event-action-status {

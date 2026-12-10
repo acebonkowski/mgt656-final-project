@@ -43,14 +43,18 @@ class EventPeopleTestCase(TestCase):
 
 
 class PillsAtTheTopTests(EventPeopleTestCase):
-    def test_host_and_attendee_pills_render_above_the_image(self):
+    def test_the_attendees_pill_renders_above_the_image_and_the_host_below_it(self):
         html = self.page().content.decode()
         self.assertIn('class="event-people"', html)
-        self.assertIn("Hosted by <strong>Hana</strong>", html)
         self.assertIn('id="attendees-%d"' % self.event.pk, html)
         top = html.index('class="event-people"')
         self.assertLess(top, html.index('class="event-detail-image"'))
         self.assertLess(top, html.index('id="event-detail-title"'))
+        # The host moved under the image (#167).
+        host = html.index("Hosted by <strong>Hana</strong>")
+        self.assertGreater(host, html.index('class="event-detail-image"'))
+        self.assertLess(host, html.index('id="event-detail-title"'))
+        self.assertNotIn("Hosted by", html[top:html.index('class="event-detail-image"')])
 
     def test_pills_show_profile_pictures(self):
         response = self.page()
@@ -156,7 +160,9 @@ class LoggedOutAndImportedTests(EventPeopleTestCase):
 
     def test_an_event_without_host_or_source_or_attendees_shows_no_pills(self):
         quiet = make_event("Quiet")
-        self.assertNotContains(self.client.get(f"/events/{quiet.pk}/"), 'class="event-people"')
+        response = self.client.get(f"/events/{quiet.pk}/")
+        self.assertNotContains(response, 'class="event-people"')
+        self.assertNotContains(response, "host-pill")
 
 
 class QueryCountTests(EventPeopleTestCase):

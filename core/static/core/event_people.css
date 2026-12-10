@@ -2,9 +2,13 @@
    event window. Same look as the friends pill on map pins (#114): lilac,
    rounded, overlapping avatars. Spacing comes from the #111 tokens. */
 
-.event-people {
+.event-people,
+.event-byline {
   --people-lilac: #b98cff;
   --people-lilac-ink: #170a2b;
+}
+
+.event-people {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -137,4 +141,23 @@ a.people-pill:focus-visible,
   color: var(--people-lilac);
   font-size: 0.75rem;
   font-weight: 700;
+}
+
+/* Byline (#167): host (or source) on the left, the favorite heart at the far
+   right, one row under the image. The heart keeps its place when there is no
+   pill, and a long host name wraps instead of pushing the heart off the card. */
+.event-byline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.event-byline .people-pill {
+  min-width: 0;
+}
+
+.event-byline .event-favorite {
+  flex: none;
+  margin: 0 0 0 auto;
 }
