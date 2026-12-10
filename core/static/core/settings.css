@@ -2,6 +2,10 @@
 .settings-main { max-width: 40rem; }
 .settings-section { margin: 1.5rem 0; padding-bottom: 1.5rem; border-bottom: 1px solid #72839c55; }
 .settings-avatar { display: block; width: 96px; height: 96px; margin-bottom: .75rem; border-radius: 50%; object-fit: cover; background: #253653; }
+/* Username under the picture (#169); same look as the search panel's tertiary button. */
+.settings-username { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.settings-tertiary { display: inline-flex; align-items: center; min-height: 44px; color: #9fcbff; font-weight: 600; text-decoration: none; }
+.settings-tertiary:hover, .settings-tertiary:focus-visible { text-decoration: underline; }
 .settings-main label { display: block; margin: .5rem 0; }
 .settings-main fieldset { border: 0; margin: 0 0 .75rem; padding: 0; }
 .settings-choice { min-height: 44px; display: flex !important; align-items: center; gap: .6rem; }
