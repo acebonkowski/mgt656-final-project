@@ -1,4 +1,4 @@
-"""Event page action row (#118): Calendar | Send to a Friend | heart-only favorite."""
+"""Event page action row (#118, #167): Calendar | Send to a Friend, and the heart-only favorite."""
 
 import re
 from datetime import datetime, timedelta
@@ -36,12 +36,11 @@ class ActionRowTestCase(TestCase):
 
 
 class ButtonsSideBySideTests(ActionRowTestCase):
-    def test_calendar_then_send_then_heart_in_one_row(self):
+    def test_calendar_then_send_in_one_row_without_the_heart(self):
         row = footer(self.page())
-        row = row[row.index('<div class="event-actions">'):]
-        order = [row.index('id="save-to-calendar"'), row.index('id="send-to-friend"'),
-                 row.index('class="favorite-button"')]
-        self.assertEqual(order, sorted(order))
+        row = row[row.index('<div class="event-actions">'):row.index('id="action-status"')]
+        self.assertLess(row.index('id="save-to-calendar"'), row.index('id="send-to-friend"'))
+        self.assertNotIn("favorite-button", row)
 
     def test_calendar_is_the_outlined_secondary_button(self):
         calendar = tag(self.page(), "save-to-calendar")
@@ -54,6 +53,11 @@ class ButtonsSideBySideTests(ActionRowTestCase):
         html = self.page()
         self.assertIn("event-action--primary", tag(html, "send-to-friend"))
         self.assertIn("Send to a Friend", footer(html))
+
+
+    def test_the_event_page_loads_map_css_before_event_css_so_the_tokens_exist(self):
+        html = self.client.get(f"/events/{self.event.pk}/").content.decode()
+        self.assertLess(html.index("core/map.css"), html.index("core/event.css"))
 
 
 class SendToFriendTests(ActionRowTestCase):
@@ -105,10 +109,12 @@ class HeartOnlyFavoriteTests(ActionRowTestCase):
         self.assertIn('aria-pressed="true"', html)
         self.assertIn(">♥<", html)
 
-    def test_the_heart_sits_in_the_action_row_not_above_the_title(self):
+    def test_the_heart_sits_in_the_byline_under_the_image_not_the_action_row(self):
         html = self.page()
-        self.assertIn('class="favorite-button"', footer(html))
-        self.assertNotIn('class="favorite-button"', article(html))
+        self.assertNotIn("favorite-button", footer(html))
+        heart = article(html).index('class="favorite-button"')
+        self.assertGreater(heart, article(html).index('class="event-detail-image"'))
+        self.assertLess(heart, article(html).index('id="event-detail-title"'))
 
     def test_logged_out_the_heart_links_to_login_with_a_label(self):
         self.client.logout()
@@ -136,15 +142,32 @@ class ScriptAndStyleTests(SimpleTestCase):
         self.assertIn("document.querySelectorAll('[data-opens]')", js)
         self.assertIn("button.setAttribute('aria-expanded', String(panel.open))", js)
 
-    def test_two_equal_columns_plus_the_heart(self):
+    def test_two_equal_columns(self):
         css = static_source("core/event.css")
-        self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto",
+        self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);",
                       css_rule(css, ".event-actions"))
+        self.assertNotIn(".event-actions .favorite-button", css)
         secondary = css_rule(css, ".event-action--secondary")
         primary = css_rule(css, ".event-action--primary")
         self.assertIn("background: transparent", secondary)
-        self.assertIn("background: #4da3ff", primary)
+        self.assertIn("background: var(--create-bg)", primary)
         self.assertIn("border: 2px solid #4da3ff", css_rule(css, ".event-action"))
+
+    def test_send_to_a_friend_wears_the_create_button_violet(self):
+        css = static_source("core/event.css")
+        primary = css_rule(css, ".event-action--primary")
+        self.assertIn("border-color: var(--create-bg)", primary)
+        self.assertIn("color: var(--create-text)", primary)
+        hover = css_rule(css, ".event-action--primary:hover")
+        self.assertIn("background: var(--create-bg-hover)", hover)
+        self.assertIn("border-color: var(--create-bg-hover)", hover)
+        self.assertNotIn("#79bbff", css)
+        # It uses the very tokens the Create button uses, so the two cannot drift apart.
+        map_css = static_source("core/map.css")
+        create = css_rule(map_css, ".create-event-button")
+        self.assertIn("background: var(--create-bg)", create)
+        self.assertIn("color: var(--create-text)", create)
+        self.assertIn("--create-bg: #7c3aed;", map_css)
 
     def test_targets_are_at_least_44px(self):
         css = static_source("core/event.css")

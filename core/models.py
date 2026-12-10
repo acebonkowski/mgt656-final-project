@@ -13,14 +13,20 @@ DEFAULT_EVENT_IMAGE_STATIC = "core/img/default-event.svg"
 
 
 def fit_to_limit(text, limit):
-    """Shorten imported text to at most `limit` characters, ending in "..." (#79).
+    """Shorten imported text to at most `limit` characters, ending in "..." (#79, #167).
 
-    Text that already fits is returned unchanged. Only importers use this;
-    user-created events are validated by the form instead.
+    Text that already fits is returned unchanged. The cut never lands inside a
+    word: it backs up to the last space. Only a single unbroken run of text
+    longer than the limit (no space to back up to) is cut hard. Only importers
+    use this; user-created events are validated by the form instead.
     """
     if len(text) <= limit:
         return text
-    return text[:limit - 3] + "..."
+    room = limit - 3
+    cut = text[:room]
+    if not text[room].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:-\u2013\u2014") + "..."
 
 
 class School(models.Model):
@@ -90,6 +96,9 @@ class Event(models.Model):
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     link = models.URLField(max_length=2048, blank=True)  # optional since #69
+    # True when an importer shortened the description (#167); the event page then
+    # offers a "more" link to the original. Never set for user-created events.
+    description_truncated = models.BooleanField(default=False)
     creator = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -183,6 +192,7 @@ class AIUsage(models.Model):
         SEARCH = "search", "AI search message"
         IMAGE_SEARCH = "image_search", "AI search with an image"
         IMAGE_GENERATION = "image_generation", "AI event image generation"
+        HEADLINE_GENERATION = "headline_generation", "AI event headline generation"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -46,6 +46,21 @@ class ImportPersistenceTests(TestCase):
         self.assertIsNotNone(event.longitude)
         self.assertEqual(event.link, self.events[0].link)
 
+    def test_a_long_title_is_cut_on_a_word_when_saved(self):
+        title = "Career networking evening " + "with alumni " * 5
+        events = [replace(self.events[0], name=title)]
+        self.assertEqual(self.run_import(events=events), {"imported": 1})
+        self.assertEqual(Event.objects.get().name, "Career networking evening with alumni with...")
+
+    def test_the_truncated_flag_is_saved_with_the_event(self):
+        self.assertFalse(self.events[0].description_truncated)
+        self.run_import()
+        self.assertFalse(Event.objects.get().description_truncated)
+        Event.objects.all().delete()
+        events = [replace(self.events[0], description_truncated=True)]
+        self.run_import(events=events)
+        self.assertTrue(Event.objects.get().description_truncated)
+
     def test_imported_event_disappears_from_map_at_end_time(self):
         self.run_import()
         event = Event.objects.get()

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from icalendar import Calendar
 
-from core.models import EVENT_DESCRIPTION_MAX_LENGTH, EVENT_NAME_MAX_LENGTH, fit_to_limit
+from core.models import EVENT_DESCRIPTION_MAX_LENGTH, fit_to_limit
 
 from .categories import classify
 
@@ -33,6 +33,7 @@ class Candidate:
     longitude: str | None = None
     city: str = ""
     state: str = ""
+    description_truncated: bool = False  # the importer cut `description` (#167)
 
     @property
     def identity(self):
@@ -112,9 +113,10 @@ def parse_feed(data, source, *, now, until=None):
             if category is None:
                 result.counts["not_discoverable"] += 1
                 continue
-            candidate = Candidate(source, external_id, fit_to_limit(name, EVENT_NAME_MAX_LENGTH),
+            candidate = Candidate(source, external_id, name,
                                   fit_to_limit(description, EVENT_DESCRIPTION_MAX_LENGTH),
-                                  start, end, location, link, category, method)
+                                  start, end, location, link, category, method,
+                                  description_truncated=len(description) > EVENT_DESCRIPTION_MAX_LENGTH)
             if candidate.identity in identities or candidate.duplicate_key in duplicates:
                 result.counts["duplicates"] += 1
                 continue

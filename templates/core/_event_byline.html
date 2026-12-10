@@ -1,0 +1,19 @@
+{# Byline (#167): the host (or the source of an imported event) on the left and the favorite heart at the far right, one row under the image. The host and source pills are for logged-in viewers only; the heart is for everyone (logged out it links to login). #}
+<div class="event-byline">
+{% if user.is_authenticated %}
+  {% if event_host %}
+    {% if event_host.linked %}<a class="people-pill host-pill" href="{% url 'profile_page' event_host.username %}">{% else %}<span class="people-pill host-pill">{% endif %}
+      <img class="people-pill-avatar" src="{{ event_host.photo_url }}" alt="" width="28" height="28" loading="lazy">
+      <span class="people-pill-text">Hosted by <strong>{% if event_host.is_viewer %}you{% else %}{{ event_host.name }}{% endif %}</strong></span>
+    {% if event_host.linked %}</a>{% else %}</span>{% endif %}
+  {% elif event.source %}
+    <span class="people-pill host-pill host-pill--source">
+      <span class="people-pill-avatar people-pill-icon" aria-hidden="true">
+        <svg focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>
+      </span>
+      <span class="people-pill-text">From <strong>{{ event.source_label }}</strong></span>
+    </span>
+  {% endif %}
+{% endif %}
+  {% include "core/_favorite_button.html" %}
+</div>

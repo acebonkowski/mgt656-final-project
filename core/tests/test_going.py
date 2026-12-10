@@ -1,5 +1,5 @@
 """
-Going status (#84): the dropdown, the endpoint, hiding "Not going" events from
+Going status (#84, #167): the answer buttons, the endpoint, hiding "Not going" events from
 search, the map and AI search, and the Upcoming query for My Events (#82).
 OpenRouter and the geocoder are mocked; nothing external is called.
 """
@@ -9,7 +9,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from core.attendance import exclude_not_going, upcoming_events
@@ -53,62 +53,101 @@ class GoingTestCase(TestCase):
         return row.status if row else None
 
 
-class DropdownTests(GoingTestCase):
+def pressed(html, status):
+    """True when the answer button for `status` is the filled one."""
+    return f'value="{status}" aria-pressed="true"' in html
+
+
+class ButtonTests(GoingTestCase):
     def page(self, popup=False):
         suffix = "popup/" if popup else ""
         return self.client.get(f"/events/{self.event.pk}/{suffix}").content.decode()
 
-    def test_shows_going_question_when_unanswered(self):
+    def test_shows_the_three_answer_buttons_unanswered(self):
         html = self.page()
-        self.assertIn('class="going-select"', html)
-        self.assertIn('<option value="" selected>Going?</option>', html)
+        self.assertIn('class="going-answers"', html)
+        self.assertNotIn("<select", html)
+        for status, icon, label in (("going", "✓", "Going"), ("maybe", "?", "Maybe"),
+                                    ("not_going", "✗", "Not going")):
+            with self.subTest(status=status):
+                self.assertIn(f'value="{status}" aria-pressed="false"', html)
+                self.assertIn(f'aria-hidden="true">{icon}</span> {label}</button>', html)
+        self.assertIn('data-saved=""', html)
 
     def test_shows_the_saved_answer_after_reload(self):
         self.go("maybe")
-        self.assertIn('<option value="maybe" selected>', self.page())
-        self.assertNotIn('<option value="" selected>', self.page())
+        html = self.page()
+        self.assertTrue(pressed(html, "maybe"))
+        self.assertFalse(pressed(html, "going"))
+        self.assertFalse(pressed(html, "not_going"))
+        self.assertIn('data-saved="maybe"', html)
 
-    def test_the_map_event_window_has_the_dropdown_too(self):
+    def test_the_map_event_window_has_the_buttons_too(self):
         self.go("going")
         html = self.page(popup=True)
-        self.assertIn('<option value="going" selected>', html)
+        self.assertTrue(pressed(html, "going"))
         self.assertIn(f'data-going-url="/events/{self.event.pk}/going/"', html)
 
     def test_each_user_sees_only_their_own_answer(self):
         self.go("going")
         self.client.force_login(self.other)
         self.go("not_going")
-        self.assertIn('<option value="not_going" selected>', self.page())
+        self.assertTrue(pressed(self.page(), "not_going"))
         self.client.force_login(self.user)
-        self.assertIn('<option value="going" selected>', self.page())
+        self.assertTrue(pressed(self.page(), "going"))
         self.assertEqual(self.saved(self.other), "not_going")
 
     def test_hidden_from_visitors_who_are_not_logged_in(self):
         self.client.logout()
         response = self.client.get(f"/events/{self.event.pk}/")
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("going-select", response.content.decode())
+        self.assertNotIn("going-answer", response.content.decode())
         self.assertIn("Join to Discover More", response.content.decode())
 
-    def test_host_sees_hosting_instead_of_the_dropdown(self):
+    def test_host_sees_hosting_instead_of_the_buttons(self):
         self.client.force_login(self.host)
         html = self.page()
         self.assertIn("You're hosting", html)
-        self.assertNotIn("going-select", html)
+        self.assertNotIn("going-answer", html)
 
     def test_hidden_after_the_event_has_ended(self):
         ended = make_event("Old Show", days_ahead=-2)
         html = self.client.get(f"/events/{ended.pk}/").content.decode()
-        self.assertNotIn("going-select", html)
+        self.assertNotIn("going-answer", html)
 
     def test_an_event_in_progress_still_takes_an_answer(self):
         now = timezone.now()
         live = make_event("Happening Now", start_at=now - timedelta(hours=1),
                           end_at=now + timedelta(hours=1))
-        self.assertIn("going-select", self.client.get(f"/events/{live.pk}/").content.decode())
+        self.assertIn("going-answers", self.client.get(f"/events/{live.pk}/").content.decode())
 
     def test_pages_are_not_cached_because_they_differ_per_user(self):
         self.assertIn("no-cache", self.client.get(f"/events/{self.event.pk}/")["Cache-Control"])
+
+
+class ButtonStyleAndScriptTests(SimpleTestCase):
+    """The buttons look like the invitation reply buttons (#167) and one script drives them."""
+
+    css = open("core/static/core/map.css").read()
+    script = open("core/static/core/going.js").read()
+
+    def test_they_share_the_invitation_button_rules_and_colours(self):
+        self.assertIn(".invitation-answers button,\n.going-answers button {", self.css)
+        for status, fill in (("going", "#2f9e62"), ("maybe", "#f5b83d"), ("not_going", "#b91c1c")):
+            with self.subTest(status=status):
+                rule = (f'.invitation-answers button[value="{status}"][aria-pressed="true"],\n'
+                        f'.going-answers button[value="{status}"][aria-pressed="true"] {{')
+                self.assertIn(rule, self.css)
+                self.assertIn(f"background: {fill}", self.css[self.css.index(rule):][:200])
+
+    def test_the_old_dropdown_styles_are_gone(self):
+        self.assertNotIn(".going-select", self.css)
+
+    def test_one_delegated_click_handler_that_posts_the_choice_and_clears_on_repeat(self):
+        self.assertIn('document.addEventListener("click"', self.script)
+        self.assertIn('.closest(".going-answer")', self.script)
+        self.assertIn('button.value === (box.dataset.saved || "") ? "" : button.value', self.script)
+        self.assertNotIn("going-select", self.script)
 
 
 class EndpointTests(GoingTestCase):

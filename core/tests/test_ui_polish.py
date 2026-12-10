@@ -81,13 +81,38 @@ class FitToLimitTests(SimpleTestCase):
         self.assertEqual(fit_to_limit("x" * 50, 50), "x" * 50)  # exactly at the limit
         self.assertEqual(fit_to_limit("", 50), "")
 
-    def test_long_text_is_exactly_the_limit_and_ends_in_dots(self):
+    def test_one_long_word_is_cut_hard_to_exactly_the_limit(self):
         for limit in (EVENT_NAME_MAX_LENGTH, EVENT_DESCRIPTION_MAX_LENGTH):
             with self.subTest(limit=limit):
                 result = fit_to_limit("y" * (limit + 1), limit)
                 self.assertEqual(len(result), limit)
-                self.assertTrue(result.endswith("..."))
                 self.assertEqual(result, "y" * (limit - 3) + "...")
+
+    def test_the_cut_never_lands_mid_word(self):
+        # Room for 17 characters falls inside "delta": back up to the end of "gamma".
+        self.assertEqual(fit_to_limit("alpha beta gamma delta epsilon", 20), "alpha beta gamma...")
+        # Room for 15 falls inside "gamma": back up to the end of "beta".
+        self.assertEqual(fit_to_limit("alpha beta gamma delta", 18), "alpha beta...")
+
+    def test_a_cut_that_already_ends_a_word_keeps_that_word(self):
+        # Room for 16 characters is exactly "alpha beta gamma", and a space follows.
+        self.assertEqual(fit_to_limit("alpha beta gamma delta", 19), "alpha beta gamma...")
+
+    def test_long_results_stay_within_the_limit_and_end_on_whole_words(self):
+        text = "Career networking evening with alumni and friends of the school " * 8
+        words = set(text.split())
+        for limit in (EVENT_NAME_MAX_LENGTH, EVENT_DESCRIPTION_MAX_LENGTH):
+            with self.subTest(limit=limit):
+                result = fit_to_limit(text, limit)
+                self.assertLessEqual(len(result), limit)
+                self.assertTrue(result.endswith("..."))
+                self.assertIn(result[:-3].split()[-1], words)
+
+    def test_trailing_punctuation_is_dropped_before_the_dots(self):
+        self.assertEqual(fit_to_limit("alpha, beta, gamma delta", 15), "alpha, beta...")
+
+    def test_the_first_word_alone_is_cut_hard_when_there_is_no_earlier_space(self):
+        self.assertEqual(fit_to_limit("abcdefghij klm", 8), "abcde...")
 
 
 class ImportTruncationTests(SimpleTestCase):
@@ -98,16 +123,20 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(len(result.events), 1, result.counts)
         return result.events[0]
 
-    def test_long_ics_title_is_cut_to_50_with_dots(self):
+    def test_long_ics_title_stays_whole_on_the_candidate(self):
+        # The cut happens when the event is saved (#167), after any AI headline.
         title = "Career networking evening " + "with alumni " * 5
-        event = self.parse(title)
-        self.assertEqual(len(event.name), 50)
-        self.assertEqual(event.name, title[:47] + "...")
+        self.assertEqual(self.parse(title).name, title.strip())
 
     def test_long_ics_description_is_cut_to_300_with_dots(self):
         event = self.parse("Talk", "z" * 450)
         self.assertEqual(len(event.description), 300)
         self.assertEqual(event.description, "z" * 297 + "...")
+
+    def test_the_candidate_remembers_that_its_description_was_cut(self):
+        self.assertTrue(self.parse("Talk", "word " * 100).description_truncated)
+        self.assertFalse(self.parse("Talk", "d" * 300).description_truncated)  # exactly at the limit
+        self.assertFalse(self.parse("Talk", "Short").description_truncated)
 
     def test_text_that_fits_is_stored_unchanged(self):
         title, description = "n" * 50, "d" * 300
@@ -116,7 +145,7 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(event.description, description)
         self.assertNotIn("...", event.name + event.description)
 
-    def test_ticketmaster_title_and_description_use_the_same_rule(self):
+    def test_ticketmaster_keeps_the_full_title_and_cuts_the_description(self):
         data = json.loads((FIXTURES / "ticketmaster.json").read_text())
         raw = data["_embedded"]["events"][0]
         raw["name"] = "A" * 60
@@ -124,8 +153,9 @@ class ImportTruncationTests(SimpleTestCase):
         result = sources.parse_ticketmaster(data, now=datetime(2026, 11, 17, tzinfo=ZoneInfo("UTC")),
                                             until=datetime(2027, 1, 1, tzinfo=ZoneInfo("UTC")))
         event = result.events[0]
-        self.assertEqual(event.name, "A" * 47 + "...")
+        self.assertEqual(event.name, "A" * 60)  # cut when saved (#167)
         self.assertEqual(event.description, "B" * 297 + "...")
+        self.assertTrue(event.description_truncated)
 
 
 class EventFormLimitTests(SimpleTestCase):

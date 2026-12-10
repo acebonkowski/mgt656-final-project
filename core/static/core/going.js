@@ -1,17 +1,26 @@
-// Going status (#84): saves the dropdown on the event page and in the map's
-// event window. One delegated handler, because the window's HTML is inserted
-// after page load. The server decides who may answer; this only posts.
+// Going status (#84, #167): saves the Going / Maybe / Not going buttons on the
+// event page and in the map's event window. One delegated handler, because the
+// window's HTML is inserted after page load. The server decides who may answer;
+// this only posts. Choosing the filled button again clears the answer.
 (function () {
-  document.addEventListener("change", function (event) {
-    var select = event.target;
-    if (!select.classList || !select.classList.contains("going-select")) return;
-    var box = select.closest(".event-going");
-    if (!box) return;
+  function show(box, status) {
+    box.dataset.saved = status;
+    box.querySelectorAll(".going-answer").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.value === status ? "true" : "false");
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest ? event.target.closest(".going-answer") : null;
+    if (!button) return;
+    var box = button.closest(".event-going");
+    if (!box || button.disabled) return;
     var status = box.querySelector(".going-status");
-    var previous = select.dataset.saved || "";
+    var buttons = box.querySelectorAll(".going-answer");
+    var wanted = button.value === (box.dataset.saved || "") ? "" : button.value;
     var body = new URLSearchParams();
-    body.set("status", select.value);
-    select.disabled = true;
+    body.set("status", wanted);
+    buttons.forEach(function (b) { b.disabled = true; });
     status.textContent = "Saving…";
 
     fetch(box.dataset.goingUrl, {
@@ -29,14 +38,14 @@
         return payload;
       });
     }).then(function (payload) {
-      select.dataset.saved = payload.status;
+      show(box, payload.status);  // only what the server really saved
       status.textContent = payload.status ? "Saved" : "Answer cleared";
     }).catch(function (error) {
-      select.value = previous;  // show what is really saved
+      // Nothing was changed on screen, so it still shows what is really saved.
       status.textContent = error.message && error.message !== "failed" && error.message !== "Failed to fetch"
         ? error.message : "Couldn't save. Try again.";
     }).then(function () {
-      select.disabled = false;
+      buttons.forEach(function (b) { b.disabled = false; });
     });
   });
 })();
