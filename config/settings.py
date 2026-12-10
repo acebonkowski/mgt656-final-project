@@ -33,9 +33,9 @@ DEBUG = env_bool("DJANGO_DEBUG", default=False)
 # which environment you're looking at.
 APP_ENV = os.environ.get("APP_ENV", "local")
 
-# #162: retain existing identity until the PO confirms the final name/assets.
-APP_NAME = os.environ.get("APP_NAME", "Yale Events").strip() or "Yale Events"
-APP_LOGO_STATIC_PATH = os.environ.get("APP_LOGO_STATIC_PATH", "").strip()
+# Public identity selected for #162. Email branding is configured separately.
+APP_NAME = os.environ.get("APP_NAME", "Dan's Plans").strip() or "Dan's Plans"
+APP_LOGO_STATIC_PATH = os.environ.get("APP_LOGO_STATIC_PATH", "accounts/branding/dans-plans-logo.png").strip()
 APP_FAVICON_STATIC_PATH = os.environ.get("APP_FAVICON_STATIC_PATH", "").strip() or APP_LOGO_STATIC_PATH
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")

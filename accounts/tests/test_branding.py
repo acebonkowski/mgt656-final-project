@@ -1,4 +1,4 @@
-"""Branding contract while the final PO-selected identity is pending."""
+"""Public branding configuration and unchanged email identity."""
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
