@@ -42,15 +42,15 @@ class AttendanceVisibilityTests(SettingsBase):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 302)
 
-    def test_default_is_everyone_and_checked(self):
+    def test_default_is_everyone_and_selected(self):
         self.assertEqual(self.profile.attendance_visibility, "everyone")
         response = self.client.get(self.url)
-        self.assertContains(response, 'value="everyone"\n                   checked')
+        self.assertContains(response, 'value="everyone" selected')
 
     def test_offers_friends_program_school_everyone(self):
         response = self.client.get(self.url)
         for value in ("friends", "program", "school", "everyone"):
-            self.assertContains(response, f'name="attendance_visibility" value="{value}"')
+            self.assertContains(response, f'<option value="{value}"')
 
     def test_choice_is_saved_and_shown_again_on_reload(self):
         response = self.client.post(self.url, {"attendance_visibility": "program"})
@@ -58,8 +58,8 @@ class AttendanceVisibilityTests(SettingsBase):
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.attendance_visibility, "program")
         response = self.client.get(self.url)
-        self.assertContains(response, 'value="program"\n                   checked')
-        self.assertNotContains(response, 'value="everyone"\n                   checked')
+        self.assertContains(response, 'value="program" selected')
+        self.assertNotContains(response, 'value="everyone" selected')
 
     def test_invalid_choice_is_rejected_and_not_saved(self):
         response = self.client.post(self.url, {"attendance_visibility": "nobody"})
@@ -152,3 +152,57 @@ class DeleteAccountTests(SettingsBase):
             response = self.client.post(self.delete_url, {"confirm": "DELETE"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(get_user_model().objects.filter(pk=self.user.pk).exists())
+
+
+class SettingsControlsTests(SettingsBase):
+    def test_empty_photo_has_add_control_and_no_manual_save(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'id="photo-add"')
+        self.assertContains(response, 'id="photo-edit" aria-label="Edit Profile Picture" aria-expanded="false"\n                  aria-controls="photo-menu" hidden')
+        self.assertContains(response, 'id="photo-menu" role="group" aria-label="Profile Picture Actions" hidden')
+        self.assertNotContains(response, 'id="photo-save"')
+        self.assertContains(response, 'id="photo-help" class="settings-photo-help">JPEG or PNG, maximum 5 MB')
+        self.assertContains(response, 'type="file" id="photo-file" name="photo" accept="image/jpeg,image/png" hidden')
+
+    def test_filled_photo_has_edit_replace_delete_controls(self):
+        self.profile.photo_reference = 'profiles/old.png'
+        self.profile.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, 'data-has-photo="true"')
+        self.assertContains(response, 'id="photo-replace">Replace</button>')
+        self.assertContains(response, 'id="photo-remove">Delete</button>')
+        self.assertContains(response, 'aria-describedby="photo-help"\n                  hidden')
+
+    def test_visibility_dropdown_and_delete_account_confirmation_link(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, '<select id="attendance-visibility" name="attendance_visibility">')
+        self.assertNotContains(response, 'type="radio"')
+        self.assertContains(response, '<button type="submit" class="settings-primary">Save</button>', html=True)
+        self.assertContains(response, f'<a class="settings-delete-link settings-danger-button" href="{reverse("delete_account")}">Delete account</a>', html=True)
+        self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
+
+    def test_photo_removal_archives_history_and_clears_header_on_reload(self):
+        photo = ProfilePhoto.objects.create(profile=self.profile, object_key='profiles/old.png', content_type='image/png')
+        self.profile.photo_reference = photo.object_key
+        self.profile.save()
+        response = self.client.post(reverse('profile_photo'), {'action': 'remove'})
+        self.assertEqual(response.json(), {'has_photo': False, 'url': None})
+        photo.refresh_from_db()
+        self.assertIsNotNone(photo.archived_at)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.photo_reference, '')
+        self.assertNotContains(self.client.get(self.url), 'id="profile-menu-photo"')
+
+    def test_failed_replace_preserves_previous_photo(self):
+        photo = ProfilePhoto.objects.create(profile=self.profile, object_key='profiles/old.png', content_type='image/png')
+        self.profile.photo_reference = photo.object_key
+        self.profile.save()
+        with mock.patch('core.photo_views.validate_photo', return_value=(PNG, 'image/png')), \
+                mock.patch('core.photo_views.photo_storage.upload', side_effect=StorageUnavailable):
+            response = self.client.post(reverse('profile_photo'), {
+                'action': 'upload', 'photo': SimpleUploadedFile('new.png', PNG, content_type='image/png')})
+        self.assertEqual(response.status_code, 503)
+        self.profile.refresh_from_db()
+        photo.refresh_from_db()
+        self.assertEqual(self.profile.photo_reference, photo.object_key)
+        self.assertIsNone(photo.archived_at)
