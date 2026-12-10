@@ -13,14 +13,20 @@ DEFAULT_EVENT_IMAGE_STATIC = "core/img/default-event.svg"
 
 
 def fit_to_limit(text, limit):
-    """Shorten imported text to at most `limit` characters, ending in "..." (#79).
+    """Shorten imported text to at most `limit` characters, ending in "..." (#79, #167).
 
-    Text that already fits is returned unchanged. Only importers use this;
-    user-created events are validated by the form instead.
+    Text that already fits is returned unchanged. The cut never lands inside a
+    word: it backs up to the last space. Only a single unbroken run of text
+    longer than the limit (no space to back up to) is cut hard. Only importers
+    use this; user-created events are validated by the form instead.
     """
     if len(text) <= limit:
         return text
-    return text[:limit - 3] + "..."
+    room = limit - 3
+    cut = text[:room]
+    if not text[room].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:-\u2013\u2014") + "..."
 
 
 class School(models.Model):

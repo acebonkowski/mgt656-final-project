@@ -81,13 +81,38 @@ class FitToLimitTests(SimpleTestCase):
         self.assertEqual(fit_to_limit("x" * 50, 50), "x" * 50)  # exactly at the limit
         self.assertEqual(fit_to_limit("", 50), "")
 
-    def test_long_text_is_exactly_the_limit_and_ends_in_dots(self):
+    def test_one_long_word_is_cut_hard_to_exactly_the_limit(self):
         for limit in (EVENT_NAME_MAX_LENGTH, EVENT_DESCRIPTION_MAX_LENGTH):
             with self.subTest(limit=limit):
                 result = fit_to_limit("y" * (limit + 1), limit)
                 self.assertEqual(len(result), limit)
-                self.assertTrue(result.endswith("..."))
                 self.assertEqual(result, "y" * (limit - 3) + "...")
+
+    def test_the_cut_never_lands_mid_word(self):
+        # Room for 17 characters falls inside "delta": back up to the end of "gamma".
+        self.assertEqual(fit_to_limit("alpha beta gamma delta epsilon", 20), "alpha beta gamma...")
+        # Room for 15 falls inside "gamma": back up to the end of "beta".
+        self.assertEqual(fit_to_limit("alpha beta gamma delta", 18), "alpha beta...")
+
+    def test_a_cut_that_already_ends_a_word_keeps_that_word(self):
+        # Room for 16 characters is exactly "alpha beta gamma", and a space follows.
+        self.assertEqual(fit_to_limit("alpha beta gamma delta", 19), "alpha beta gamma...")
+
+    def test_long_results_stay_within_the_limit_and_end_on_whole_words(self):
+        text = "Career networking evening with alumni and friends of the school " * 8
+        words = set(text.split())
+        for limit in (EVENT_NAME_MAX_LENGTH, EVENT_DESCRIPTION_MAX_LENGTH):
+            with self.subTest(limit=limit):
+                result = fit_to_limit(text, limit)
+                self.assertLessEqual(len(result), limit)
+                self.assertTrue(result.endswith("..."))
+                self.assertIn(result[:-3].split()[-1], words)
+
+    def test_trailing_punctuation_is_dropped_before_the_dots(self):
+        self.assertEqual(fit_to_limit("alpha, beta, gamma delta", 15), "alpha, beta...")
+
+    def test_the_first_word_alone_is_cut_hard_when_there_is_no_earlier_space(self):
+        self.assertEqual(fit_to_limit("abcdefghij klm", 8), "abcde...")
 
 
 class ImportTruncationTests(SimpleTestCase):
@@ -98,11 +123,12 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(len(result.events), 1, result.counts)
         return result.events[0]
 
-    def test_long_ics_title_is_cut_to_50_with_dots(self):
+    def test_long_ics_title_is_cut_to_50_on_a_word_with_dots(self):
         title = "Career networking evening " + "with alumni " * 5
         event = self.parse(title)
-        self.assertEqual(len(event.name), 50)
-        self.assertEqual(event.name, title[:47] + "...")
+        self.assertLessEqual(len(event.name), 50)
+        self.assertTrue(event.name.endswith("..."))
+        self.assertEqual(event.name, "Career networking evening with alumni with...")
 
     def test_long_ics_description_is_cut_to_300_with_dots(self):
         event = self.parse("Talk", "z" * 450)
