@@ -96,6 +96,9 @@ class Event(models.Model):
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     link = models.URLField(max_length=2048, blank=True)  # optional since #69
+    # True when an importer shortened the description (#167); the event page then
+    # offers a "more" link to the original. Never set for user-created events.
+    description_truncated = models.BooleanField(default=False)
     creator = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

@@ -52,6 +52,15 @@ class ImportPersistenceTests(TestCase):
         self.assertEqual(self.run_import(events=events), {"imported": 1})
         self.assertEqual(Event.objects.get().name, "Career networking evening with alumni with...")
 
+    def test_the_truncated_flag_is_saved_with_the_event(self):
+        self.assertFalse(self.events[0].description_truncated)
+        self.run_import()
+        self.assertFalse(Event.objects.get().description_truncated)
+        Event.objects.all().delete()
+        events = [replace(self.events[0], description_truncated=True)]
+        self.run_import(events=events)
+        self.assertTrue(Event.objects.get().description_truncated)
+
     def test_imported_event_disappears_from_map_at_end_time(self):
         self.run_import()
         event = Event.objects.get()

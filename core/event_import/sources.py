@@ -98,7 +98,8 @@ def parse_ticketmaster(payload, *, now, until):
                                            name,
                                            fit_to_limit(description, EVENT_DESCRIPTION_MAX_LENGTH),
                                            start, end, location, link, category, method, price,
-                                           coordinates.get("latitude"), coordinates.get("longitude"), city, state))
+                                           coordinates.get("latitude"), coordinates.get("longitude"), city, state,
+                                           description_truncated=len(description) > EVENT_DESCRIPTION_MAX_LENGTH))
             result.counts["prepared"] += 1
         except (KeyError, ValueError, TypeError, IndexError, ArithmeticError):
             result.counts["invalid_or_unsupported"] += 1

@@ -47,7 +47,8 @@ def persist_candidates(candidates, enrichments, *, now):
                           category=candidate.category, start_at=candidate.starts_at,
                           end_at=candidate.ends_at, location=candidate.location_text,
                           link=candidate.link, creator=None, latitude=lat, longitude=lon,
-                          price=price, image=DEFAULT_EVENT_IMAGE)
+                          price=price, image=DEFAULT_EVENT_IMAGE,
+                          description_truncated=candidate.description_truncated)
             event = Event(**values)
             # Imported images are optional (placeholder); user forms still require them.
             event.full_clean(exclude=["image", "description"], validate_unique=False,

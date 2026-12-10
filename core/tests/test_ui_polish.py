@@ -133,6 +133,11 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(len(event.description), 300)
         self.assertEqual(event.description, "z" * 297 + "...")
 
+    def test_the_candidate_remembers_that_its_description_was_cut(self):
+        self.assertTrue(self.parse("Talk", "word " * 100).description_truncated)
+        self.assertFalse(self.parse("Talk", "d" * 300).description_truncated)  # exactly at the limit
+        self.assertFalse(self.parse("Talk", "Short").description_truncated)
+
     def test_text_that_fits_is_stored_unchanged(self):
         title, description = "n" * 50, "d" * 300
         event = self.parse(title, description)
@@ -150,6 +155,7 @@ class ImportTruncationTests(SimpleTestCase):
         event = result.events[0]
         self.assertEqual(event.name, "A" * 60)  # cut when saved (#167)
         self.assertEqual(event.description, "B" * 297 + "...")
+        self.assertTrue(event.description_truncated)
 
 
 class EventFormLimitTests(SimpleTestCase):
