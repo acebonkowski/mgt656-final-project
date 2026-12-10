@@ -63,7 +63,8 @@
     {# Headline and subline are one unit (#119), with a larger gap above the detail rows. #}
     <header class="event-heading">
       <h1 id="event-detail-title">{{ event.name }}</h1>
-      <p class="event-description">{{ event.description }}</p>
+      {# A scraped description that was cut (#167) ends in "..." and links to the original event. #}
+      <p class="event-description">{{ event.description }}{% if event.source and event.description_truncated and event.link %} <a class="event-more" href="{{ event.link }}" target="_blank" rel="noopener">more</a>{% endif %}</p>
     </header>
     {# One row per field, alternating soft backgrounds; From and To are separate rows (#119). #}
     <dl class="event-rows">

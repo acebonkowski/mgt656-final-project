@@ -754,6 +754,12 @@ span.time12 input.time12-minute {
   margin: 0;
 }
 
+.event-more {
+  color: #4da3ff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .event-detail-image {
   width: 100%;
   max-height: 18rem;
