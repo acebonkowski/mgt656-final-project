@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0b1220">
   <title>{{ event.name }} · Yale Events</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
-  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117-toast-127">
+  <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117-toast-127-going-167">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
@@ -82,14 +82,14 @@
     {% if is_host %}
       <p class="event-hosting">You're hosting</p>
     {% elif show_going %}
-      <div class="event-going" data-going-url="{% url 'set_going' event.pk %}" data-csrf="{{ csrf_token }}">
-        <label for="going-select-{{ event.pk }}">Are you going?</label>
-        <select id="going-select-{{ event.pk }}" class="going-select" data-saved="{{ going_status }}">
-          <option value=""{% if not going_status %} selected{% endif %}>Going?</option>
-          <option value="going"{% if going_status == "going" %} selected{% endif %}>✓ Going</option>
-          <option value="maybe"{% if going_status == "maybe" %} selected{% endif %}>? Maybe</option>
-          <option value="not_going"{% if going_status == "not_going" %} selected{% endif %}>✗ Not going</option>
-        </select>
+      <div class="event-going" data-going-url="{% url 'set_going' event.pk %}" data-csrf="{{ csrf_token }}" data-saved="{{ going_status }}">
+        {# Same buttons as an invitation reply (#167): icon and label, the chosen one filled. #}
+        <p class="event-going-label" id="going-label-{{ event.pk }}">Are you going?</p>
+        <div class="going-answers" role="group" aria-labelledby="going-label-{{ event.pk }}">
+          <button type="button" class="going-answer" value="going" aria-pressed="{% if going_status == 'going' %}true{% else %}false{% endif %}"><span class="going-icon" aria-hidden="true">✓</span> Going</button>
+          <button type="button" class="going-answer" value="maybe" aria-pressed="{% if going_status == 'maybe' %}true{% else %}false{% endif %}"><span class="going-icon" aria-hidden="true">?</span> Maybe</button>
+          <button type="button" class="going-answer" value="not_going" aria-pressed="{% if going_status == 'not_going' %}true{% else %}false{% endif %}"><span class="going-icon" aria-hidden="true">✗</span> Not going</button>
+        </div>
         <p class="going-status" role="status" aria-live="polite"></p>
       </div>
     {% endif %}
@@ -129,7 +129,7 @@
   {% endif %}
 </footer>
 <script src="{% static 'core/event.js' %}"></script>
-<script src="{% static 'core/going.js' %}"></script>
+<script src="{% static 'core/going.js' %}?v=going-167"></script>
 <script src="{% static 'core/favorites.js' %}"></script>
 <script src="{% static 'core/toast.js' %}"></script>
 </body>

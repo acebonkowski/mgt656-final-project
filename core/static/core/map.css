@@ -970,28 +970,38 @@ span.time12 input.time12-minute {
   background: rgba(255, 120, 100, 0.12);
 }
 
-/* Going status (#84): the dropdown under an event's details. */
+/* Going status (#84, #167): the answer buttons under an event's details. They
+   share their look with the invitation reply buttons (.invitation-answers). */
 .event-going {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.5rem;
   margin-top: 1rem;
 }
 
-.event-going label {
+.event-going-label {
+  margin: 0;
   color: var(--map-muted, #9fb0c8);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
-.going-select {
-  min-height: 2.5rem;
-  padding: 0 0.6rem;
-  border: 1px solid rgba(230, 236, 245, 0.25);
-  border-radius: 0.6rem;
-  background: #111b2d;
-  color: inherit;
-  font: inherit;
+.going-answers button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 1rem;
+}
+
+.going-answers button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.going-answers button:focus-visible {
+  outline: 3px solid #4da3ff;
+  outline-offset: 2px;
 }
 
 .going-status {
@@ -1288,8 +1298,9 @@ span.time12 input.time12-minute {
   font: inherit;
   font-size: 0.9rem;
 }
-.invitation-answers { display: flex; gap: 0.4rem; }
-.invitation-answers button {
+.invitation-answers, .going-answers { display: flex; gap: 0.4rem; }
+.invitation-answers button,
+.going-answers button {
   flex: 1;
   min-height: 44px;
   border: 1px solid rgba(230, 236, 245, 0.3);
@@ -1301,9 +1312,12 @@ span.time12 input.time12-minute {
   font-weight: 700;
   cursor: pointer;
 }
-.invitation-answers button[value="going"][aria-pressed="true"] { border-color: #2f9e62; background: #2f9e62; color: #fff; }
-.invitation-answers button[value="maybe"][aria-pressed="true"] { border-color: #f5b83d; background: #f5b83d; color: #0b1220; }
-.invitation-answers button[value="not_going"][aria-pressed="true"] { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+.invitation-answers button[value="going"][aria-pressed="true"],
+.going-answers button[value="going"][aria-pressed="true"] { border-color: #2f9e62; background: #2f9e62; color: #fff; }
+.invitation-answers button[value="maybe"][aria-pressed="true"],
+.going-answers button[value="maybe"][aria-pressed="true"] { border-color: #f5b83d; background: #f5b83d; color: #0b1220; }
+.invitation-answers button[value="not_going"][aria-pressed="true"],
+.going-answers button[value="not_going"][aria-pressed="true"] { border-color: #b91c1c; background: #b91c1c; color: #fff; }
 .invitations-empty { margin: 0; color: var(--map-muted); font-size: 0.9rem; }
 
 /* View All: each friend's answer (#86). */
