@@ -123,12 +123,10 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(len(result.events), 1, result.counts)
         return result.events[0]
 
-    def test_long_ics_title_is_cut_to_50_on_a_word_with_dots(self):
+    def test_long_ics_title_stays_whole_on_the_candidate(self):
+        # The cut happens when the event is saved (#167), after any AI headline.
         title = "Career networking evening " + "with alumni " * 5
-        event = self.parse(title)
-        self.assertLessEqual(len(event.name), 50)
-        self.assertTrue(event.name.endswith("..."))
-        self.assertEqual(event.name, "Career networking evening with alumni with...")
+        self.assertEqual(self.parse(title).name, title.strip())
 
     def test_long_ics_description_is_cut_to_300_with_dots(self):
         event = self.parse("Talk", "z" * 450)
@@ -142,7 +140,7 @@ class ImportTruncationTests(SimpleTestCase):
         self.assertEqual(event.description, description)
         self.assertNotIn("...", event.name + event.description)
 
-    def test_ticketmaster_title_and_description_use_the_same_rule(self):
+    def test_ticketmaster_keeps_the_full_title_and_cuts_the_description(self):
         data = json.loads((FIXTURES / "ticketmaster.json").read_text())
         raw = data["_embedded"]["events"][0]
         raw["name"] = "A" * 60
@@ -150,7 +148,7 @@ class ImportTruncationTests(SimpleTestCase):
         result = sources.parse_ticketmaster(data, now=datetime(2026, 11, 17, tzinfo=ZoneInfo("UTC")),
                                             until=datetime(2027, 1, 1, tzinfo=ZoneInfo("UTC")))
         event = result.events[0]
-        self.assertEqual(event.name, "A" * 47 + "...")
+        self.assertEqual(event.name, "A" * 60)  # cut when saved (#167)
         self.assertEqual(event.description, "B" * 297 + "...")
 
 

@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
-from core.models import DEFAULT_EVENT_IMAGE, Event
+from core.models import DEFAULT_EVENT_IMAGE, EVENT_NAME_MAX_LENGTH, Event, fit_to_limit
 
 
 def persist_candidates(candidates, enrichments, *, now):
@@ -40,7 +40,10 @@ def persist_candidates(candidates, enrichments, *, now):
                 raise ValueError("Non-finite number")
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise ValueError("Coordinates out of range")
-            values = dict(identity, name=candidate.name, description=candidate.description,
+            # A candidate keeps its full title (#167) so an AI headline can be made
+            # from it; the stored name is the headline or this word-boundary cut.
+            values = dict(identity, name=fit_to_limit(candidate.name, EVENT_NAME_MAX_LENGTH),
+                          description=candidate.description,
                           category=candidate.category, start_at=candidate.starts_at,
                           end_at=candidate.ends_at, location=candidate.location_text,
                           link=candidate.link, creator=None, latitude=lat, longitude=lon,
