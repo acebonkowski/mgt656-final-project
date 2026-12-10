@@ -231,7 +231,8 @@ class OnboardingUsernameTests(TestCase):
 class SeedUsernameTests(TestCase):
     def run_seed(self):
         out, err = StringIO(), StringIO()
-        call_command("seed", stdout=out, stderr=err)
+        with mock.patch("accounts.management.commands.seed.photo_storage.upload"):
+            call_command("seed", stdout=out, stderr=err)
         return err.getvalue()
 
     def test_graders_get_fixed_usernames_and_seed_runs_twice(self):
@@ -239,11 +240,11 @@ class SeedUsernameTests(TestCase):
         self.assertEqual(self.run_seed(), "")
         self.assertEqual(
             sorted(Profile.objects.values_list("username", flat=True)),
-            ["demo.admin", "demo.student"],
+            ["demo", "kyle"],
         )
 
     def test_a_changed_grader_username_is_kept(self):
         self.run_seed()
-        Profile.objects.filter(username="demo.student").update(username="grader.m")
+        Profile.objects.filter(username="demo").update(username="grader.m")
         self.run_seed()
         self.assertTrue(Profile.objects.filter(username="grader.m").exists())

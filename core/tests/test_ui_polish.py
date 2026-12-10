@@ -259,7 +259,7 @@ class LoginPageTests(TestCase):
     def test_auth_box_uses_the_shared_glass_class(self):
         # #79's one-off glass moved to theme.css's .glass (#110).
         response = self.client.get("/login/")
-        self.assertContains(response, '<main class="auth-card glass">')
+        self.assertContains(response, '<main class="auth-card glass landing-form">')  # landing page (#165)
         self.assertNotIn("backdrop-filter", static_source("accounts/auth.css"))
 
 
