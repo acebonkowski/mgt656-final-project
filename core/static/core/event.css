@@ -177,9 +177,11 @@
   color: #4da3ff;
 }
 
+/* The same violet as the map's Create button (#167); the tokens live in map.css. */
 .event-action--primary {
-  background: #4da3ff;
-  color: #08111f;
+  border-color: var(--create-bg);
+  background: var(--create-bg);
+  color: var(--create-text);
 }
 
 .event-action--secondary:hover {
@@ -187,8 +189,8 @@
 }
 
 .event-action--primary:hover {
-  background: #79bbff;
-  border-color: #79bbff;
+  background: var(--create-bg-hover);
+  border-color: var(--create-bg-hover);
 }
 
 .event-action-status {

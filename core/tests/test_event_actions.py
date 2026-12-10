@@ -55,6 +55,11 @@ class ButtonsSideBySideTests(ActionRowTestCase):
         self.assertIn("Send to a Friend", footer(html))
 
 
+    def test_the_event_page_loads_map_css_before_event_css_so_the_tokens_exist(self):
+        html = self.client.get(f"/events/{self.event.pk}/").content.decode()
+        self.assertLess(html.index("core/map.css"), html.index("core/event.css"))
+
+
 class SendToFriendTests(ActionRowTestCase):
     def test_it_opens_the_invite_panel_below_the_row(self):
         html = self.page()
@@ -145,8 +150,24 @@ class ScriptAndStyleTests(SimpleTestCase):
         secondary = css_rule(css, ".event-action--secondary")
         primary = css_rule(css, ".event-action--primary")
         self.assertIn("background: transparent", secondary)
-        self.assertIn("background: #4da3ff", primary)
+        self.assertIn("background: var(--create-bg)", primary)
         self.assertIn("border: 2px solid #4da3ff", css_rule(css, ".event-action"))
+
+    def test_send_to_a_friend_wears_the_create_button_violet(self):
+        css = static_source("core/event.css")
+        primary = css_rule(css, ".event-action--primary")
+        self.assertIn("border-color: var(--create-bg)", primary)
+        self.assertIn("color: var(--create-text)", primary)
+        hover = css_rule(css, ".event-action--primary:hover")
+        self.assertIn("background: var(--create-bg-hover)", hover)
+        self.assertIn("border-color: var(--create-bg-hover)", hover)
+        self.assertNotIn("#79bbff", css)
+        # It uses the very tokens the Create button uses, so the two cannot drift apart.
+        map_css = static_source("core/map.css")
+        create = css_rule(map_css, ".create-event-button")
+        self.assertIn("background: var(--create-bg)", create)
+        self.assertIn("color: var(--create-text)", create)
+        self.assertIn("--create-bg: #7c3aed;", map_css)
 
     def test_targets_are_at_least_44px(self):
         css = static_source("core/event.css")
