@@ -4,9 +4,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Edit {{ event.name }} · Yale Events</title>
+  <title>Edit {{ event.name }} · {{ app_name }}</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
   <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117-toast-127-going-167">
+  {% include "branding/favicon.html" %}
 </head>
 <body class="event-detail-page">
 <main>

@@ -33,6 +33,11 @@ DEBUG = env_bool("DJANGO_DEBUG", default=False)
 # which environment you're looking at.
 APP_ENV = os.environ.get("APP_ENV", "local")
 
+# #162: retain existing identity until the PO confirms the final name/assets.
+APP_NAME = os.environ.get("APP_NAME", "Yale Events").strip() or "Yale Events"
+APP_LOGO_STATIC_PATH = os.environ.get("APP_LOGO_STATIC_PATH", "").strip()
+APP_FAVICON_STATIC_PATH = os.environ.get("APP_FAVICON_STATIC_PATH", "").strip() or APP_LOGO_STATIC_PATH
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if not DEBUG:
@@ -107,6 +112,7 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
+                "accounts.context_processors.branding",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
