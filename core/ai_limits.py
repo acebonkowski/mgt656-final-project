@@ -25,6 +25,14 @@ class LimitReached(Exception):
     """The message is safe to show to the user."""
 
 
+# Live voice previews (#194): one per ~2.5 s of a recording of at most 30 s.
+PREVIEWS_PER_VOICE_MESSAGE = 12
+PREVIEWS_PER_MINUTE = 30
+# Previews stop while the app-wide cap has this many calls or fewer left, so the
+# final transcription and the search itself keep working.
+PREVIEW_GLOBAL_RESERVE = 20
+
+
 def start_of_day(now):
     local = now.astimezone(NEW_YORK)
     return datetime.combine(local.date(), time.min, tzinfo=NEW_YORK)
@@ -41,18 +49,22 @@ def check(user, kind, now=None):
     now = now or timezone.now()
     today = start_of_day(now)
 
-    if AIUsage.objects.filter(created_at__gte=today).count() >= settings.AI_GLOBAL_DAILY_LIMIT:
+    used_today = AIUsage.objects.filter(created_at__gte=today).count()
+    if used_today >= settings.AI_GLOBAL_DAILY_LIMIT:
         raise LimitReached(
             "AI search has reached today's limit for the whole app. "
             "Try again tomorrow; manual search still works."
         )
+    if kind == AIUsage.Kind.VOICE_PREVIEW:
+        _check_preview(user, now, today, settings.AI_GLOBAL_DAILY_LIMIT - used_today)
+        return
     if is_exempt(user):
         return
 
     # A voice message is transcribed, then searched: its transcription has its own
     # counters (same limits), so it doesn't use up two search messages (#194).
     voice = AIUsage.Kind.VOICE_TRANSCRIPTION
-    mine = AIUsage.objects.filter(user=user)
+    mine = AIUsage.objects.filter(user=user).exclude(kind=AIUsage.Kind.VOICE_PREVIEW)
     mine = mine.filter(kind=voice) if kind == voice else mine.exclude(kind=voice)
     if mine.filter(created_at__gte=now - timedelta(minutes=1)).count() >= settings.AI_SEARCH_PER_MINUTE_LIMIT:
         raise LimitReached("You're sending messages quickly. Wait a minute and try again.")
@@ -70,6 +82,19 @@ def check(user, kind, now=None):
             f"You've used today's {settings.AI_IMAGE_SEARCH_DAILY_LIMIT} image searches. "
             "You can still type or say what you're looking for."
         )
+
+
+def _check_preview(user, now, today, global_left):
+    """Live previews have their own budget and give way to real messages (#194)."""
+    if global_left <= PREVIEW_GLOBAL_RESERVE:
+        raise LimitReached("Live transcript paused to save today's AI budget.")
+    if is_exempt(user):
+        return
+    mine = AIUsage.objects.filter(user=user, kind=AIUsage.Kind.VOICE_PREVIEW)
+    if mine.filter(created_at__gte=now - timedelta(minutes=1)).count() >= PREVIEWS_PER_MINUTE:
+        raise LimitReached("Live transcript paused for a moment.")
+    if mine.filter(created_at__gte=today).count() >= settings.AI_SEARCH_DAILY_LIMIT * PREVIEWS_PER_VOICE_MESSAGE:
+        raise LimitReached("Live transcript is used up for today.")
 
 
 def reserve(user, kind, now=None):

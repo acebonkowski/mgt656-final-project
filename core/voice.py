@@ -45,7 +45,13 @@ def validate_wav(data):
         raise ValidationError(NOT_WAV)
 
 
-def transcribe(data):
+PREVIEW_NOTE = (
+    "This is one short piece of a longer message that is still being recorded. "
+    "It may start or end in the middle of a word: leave out a cut-off word."
+)
+
+
+def transcribe(data, preview=False):
     """The words spoken in a validated WAV, tidied and cut to MAX_TEXT_CHARS.
 
     Returns "" when the model hears no speech. Raises llm.LLMUnavailable (and
@@ -54,7 +60,7 @@ def transcribe(data):
     audio = base64.b64encode(data).decode("ascii")
     result = llm.chat_json(
         messages=[
-            {"role": "system", "content": PROMPT},
+            {"role": "system", "content": PROMPT + (" " + PREVIEW_NOTE if preview else "")},
             {"role": "user", "content": [
                 {"type": "text", "text": "Transcribe this voice message."},
                 {"type": "input_audio", "input_audio": {"data": audio, "format": "wav"}},
@@ -63,7 +69,7 @@ def transcribe(data):
         schema_name="voice_transcript",
         schema=SCHEMA,
         max_tokens=200,
-        timeout=20,
+        timeout=10 if preview else 20,
     )
     text = result.get("text")
     if not isinstance(text, str):
