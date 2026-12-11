@@ -56,7 +56,7 @@ class RecurringChatFlowTests(TestCase):
 
     def ask(self, message, **filters):
         """One Ask AI exchange (mocked model). Returns the JSON the browser receives."""
-        self.chat_json.return_value = {"reply": "Looking.", "filters": {**NO_FILTERS, **filters}}
+        self.chat_json.return_value = {"intent": "search", "reply": "Looking.", "filters": {**NO_FILTERS, **filters}}
         response = self.client.post("/events/search/ai/", {"message": message})
         self.assertEqual(response.status_code, 200)
         return response.json()

@@ -45,3 +45,47 @@ class BrandingTests(TestCase):
         response = self.client.get('/login/')
         self.assertContains(response, 'Welcome to Campus &lt;Example&gt; &amp; Friends')
         self.assertNotContains(response, '<Example>')
+
+
+class DefaultLogoTests(TestCase):
+    """The party-hat bulldog SVG is the default logo and favicon (#162)."""
+
+    def test_default_logo_and_favicon_are_the_bundled_svg(self):
+        from django.conf import settings
+        from django.contrib.staticfiles import finders
+
+        self.assertEqual(settings.APP_LOGO_STATIC_PATH, 'accounts/branding/dans-plans-logo.svg')
+        self.assertEqual(settings.APP_FAVICON_STATIC_PATH, settings.APP_LOGO_STATIC_PATH)
+        path = finders.find(settings.APP_LOGO_STATIC_PATH)
+        self.assertIsNotNone(path, 'logo file is missing from static files')
+        with open(path, encoding='utf-8') as svg:
+            content = svg.read()
+        self.assertIn('<svg', content)
+        self.assertIn('viewBox="0 0 680 1063"', content)  # matches the width/height in logo.html
+
+    def test_login_page_shows_the_svg_logo_with_an_svg_favicon(self):
+        response = self.client.get('/login/')
+        self.assertContains(response, 'src="/static/accounts/branding/dans-plans-logo.svg"')
+        self.assertContains(
+            response,
+            'rel="icon" href="/static/accounts/branding/dans-plans-logo.svg" type="image/svg+xml"',
+        )
+
+    @override_settings(APP_NAME='Campus Example')
+    def test_landing_intro_shows_the_name_next_to_the_logo(self):
+        response = self.client.get('/login/')
+        self.assertContains(
+            response,
+            '<span>Campus Example</span>',
+        )
+
+    @override_settings(APP_FAVICON_STATIC_PATH='branding/icon.png')
+    def test_png_favicon_gets_no_svg_type(self):
+        response = self.client.get('/login/')
+        self.assertContains(response, 'rel="icon" href="/static/branding/icon.png">')
+
+    def test_landing_copy_invites_users_to_ask_dan(self):
+        response = self.client.get('/login/')
+        text = ' '.join(response.content.decode().split())
+        self.assertIn('Ask Dan what is on, see what your friends are going to, and never miss the good stuff again.', text)
+        self.assertNotIn('Ask our AI', text)

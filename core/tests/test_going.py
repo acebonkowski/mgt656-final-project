@@ -301,7 +301,7 @@ class AiSearchHidingTests(GoingTestCase):
         no_filters = {"q": None, "categories": [], "when": None, "date_from": None,
                       "date_to": None, "time_from": None, "time_to": None,
                       "near_address": None, "radius_mi": None}
-        self.chat_json.return_value = {"reply": "ok", "filters": {**no_filters, **filters}}
+        self.chat_json.return_value = {"intent": "search", "reply": "ok", "filters": {**no_filters, **filters}}
         return self.client.post("/events/search/ai/", {"message": "jazz"}).json()
 
     def test_ai_results_skip_not_going_events(self):

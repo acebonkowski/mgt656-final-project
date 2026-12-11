@@ -28,7 +28,7 @@ The map story (#8) passed all of the agent's tests, but when we opened the page 
 ## Backlog changes for next sprint
 - All Sprint 1 stories were finished, so none moved to Sprint 2.
 - Follow-ups raised in Sprint 1 pull requests, done before the end of the sprint: production deployed and verified; a team-owned email domain verified in Resend, so student login emails send; team sign-off on the Yale school/program list.
-- Still open: a command to delete our own A/B test visits from production before the Sprint 4 bot run.
+- Skipped: deleting our own A/B test visits from production. The instructor's bot run had already happened, so we kept the data ([#171](https://github.com/acebonkowski/mgt656-final-project/issues/171)).
 - Next: the OpenRouter AI feature and the first event discovery stories.
 
 ---
