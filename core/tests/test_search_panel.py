@@ -418,11 +418,31 @@ class AiVoiceTests(TestCase):
         self.assertIn('body.append("audio", wav, "voice.wav");', self.source)
 
     def test_transcript_is_sent_as_a_message(self):
-        transcribe = self.source.split("function transcribe(wav) {", 1)[1].split("\n  }\n", 1)[0]
+        transcribe = self.source.split("function transcribe(wav, rec) {", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn("fetch(transcribeUrl, {", transcribe)
         self.assertIn("sendToAi(text);  // the transcript becomes a chat message", transcribe)
         self.assertIn("I didn't catch that.", transcribe)  # empty transcript: nothing sent
         self.assertIn("if (request.cancelled) return;", transcribe)
+        self.assertEqual(transcribe.count("rec.finalDone = true;"), 2)  # result or failure
+        self.assertEqual(transcribe.count("aiTranscript.hidden = true;"), 2)
+
+    def test_live_transcript_previews_while_recording(self):
+        """#194: every 2.5 s the new audio is previewed; previews never send."""
+        self.assertIn("var PREVIEW_MS = 2500;", self.source)
+        self.assertIn("rec.previewTimer = window.setInterval(function () { sendPreview(rec); }, PREVIEW_MS);",
+                      self.source)
+        release = self.source.split("function releaseRecording(rec) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("window.clearInterval(rec.previewTimer);", release)
+        preview = self.source.split("function sendPreview(rec) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("rec.chunks.slice(rec.previewFrom)", preview)  # only the new audio
+        self.assertIn("if (!loudEnough(chunks)) return;", preview)  # silence costs nothing
+        self.assertIn('body.append("kind", "preview");', preview)
+        self.assertIn("rec.previewsOff = true;", preview)  # 429: stop previewing
+        self.assertIn("if (!payload || rec.finalDone) return;", preview)
+        self.assertNotIn("sendToAi", preview)
+        live = self.source.split("function showLiveTranscript(rec) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("if (rec.finalDone) return;", live)
+        self.assertIn('aiTranscript.textContent = rec.previews.filter(Boolean).join(" ");', live)
 
     def test_a_tap_stops_recording_at_once_and_frees_the_microphone(self):
         click = self.source.split('aiMic.addEventListener("click", function () {', 1)[1].split("});", 1)[0]
@@ -430,7 +450,7 @@ class AiVoiceTests(TestCase):
         finish = self.source.split("function finishListening() {", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn("releaseRecording(rec);", finish)
         self.assertIn("showListening(false);", finish)
-        self.assertIn("transcribe(wav);", finish)
+        self.assertIn("transcribe(wav, rec);", finish)
         release = self.source.split("function releaseRecording(rec) {", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn("track.stop();", release)  # the browser's recording indicator goes away
         self.assertIn("var MAX_RECORDING_MS = 30000;", self.source)  # stops by itself

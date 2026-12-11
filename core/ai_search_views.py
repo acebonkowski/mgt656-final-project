@@ -167,11 +167,14 @@ def ai_search_reset_view(request):
 @never_cache
 @require_POST
 def ai_transcribe_view(request):
-    """POST audio=<16 kHz mono WAV> -> {"text": "..."} (#194).
+    """POST audio=<16 kHz mono WAV> [kind=preview] -> {"text": "..."} (#194).
 
-    The words go back to the browser, which sends them through ai_search_view
-    like a typed message. The recording is read in memory and never stored.
+    The final transcription's words go back to the browser, which sends them
+    through ai_search_view like a typed message. `kind=preview` transcribes a
+    ~2.5 s piece while the user is still speaking, for the live transcript; it
+    has its own budget. The recording is read in memory and never stored.
     """
+    preview = request.POST.get("kind") == "preview"
     if getattr(request, "photo_upload_error", None):  # too big or several files
         return error(voice.TOO_LONG, 400)
     upload = request.FILES.get("audio")
@@ -185,11 +188,12 @@ def ai_transcribe_view(request):
     if not llm.configured():
         return error(UNAVAILABLE, 503)
     try:
-        ai_limits.reserve(request.user, AIUsage.Kind.VOICE_TRANSCRIPTION)
+        ai_limits.reserve(request.user, AIUsage.Kind.VOICE_PREVIEW if preview
+                          else AIUsage.Kind.VOICE_TRANSCRIPTION)
     except ai_limits.LimitReached as exc:
         return error(str(exc), 429, limit=True)
     try:
-        text = voice.transcribe(data)
+        text = voice.transcribe(data, preview=preview)
     except llm.LLMUnavailable:  # also LLMInvalidResponse
         logger.warning("voice transcription failed")
         return error("Voice input isn't available right now. Try again in a moment, or type instead.", 503)

@@ -54,8 +54,11 @@ class TranscribeViewTests(TestCase):
         self.create.side_effect = None
         self.create.return_value = fake_completion(content)
 
-    def post(self, upload=None):
-        return self.client.post(URL, {"audio": upload or audio()})
+    def post(self, upload=None, kind=None):
+        data = {"audio": upload or audio()}
+        if kind:
+            data["kind"] = kind
+        return self.client.post(URL, data)
 
     def test_returns_the_words_and_sends_the_wav_as_input_audio(self):
         data = wav_bytes(0.5)
@@ -157,6 +160,63 @@ class TranscribeViewTests(TestCase):
     def test_app_wide_cap_counts_voice(self):
         self.assertEqual(self.post().status_code, 200)
         self.assertEqual(self.post().status_code, 429)
+
+    # Live transcript previews (#194)
+
+    def test_preview_records_a_preview_row_and_tells_the_model(self):
+        response = self.post(kind="preview")
+        self.assertEqual(response.json(), {"text": "jazz concerts this weekend"})
+        self.assertEqual(list(AIUsage.objects.values_list("kind", flat=True)), [AIUsage.Kind.VOICE_PREVIEW])
+        kwargs = self.create.call_args.kwargs
+        self.assertIn(voice.PREVIEW_NOTE, kwargs["messages"][0]["content"])
+        self.assertEqual(kwargs["timeout"], 10)
+        self.post()
+        self.assertNotIn(voice.PREVIEW_NOTE, self.create.call_args.kwargs["messages"][0]["content"])
+
+    def test_previews_use_up_neither_voice_nor_search_messages(self):
+        from core import ai_limits
+
+        for _ in range(10):
+            self.assertEqual(self.post(kind="preview").status_code, 200)
+        ai_limits.check(self.user, AIUsage.Kind.VOICE_TRANSCRIPTION)
+        ai_limits.check(self.user, AIUsage.Kind.SEARCH)
+        for _ in range(3):
+            self.assertEqual(self.post().status_code, 200)
+
+    def test_preview_per_minute_and_daily_limits(self):
+        from core import ai_limits
+
+        now = timezone.now()
+        rows = [AIUsage(user=self.user, kind=AIUsage.Kind.VOICE_PREVIEW, created_at=now)
+                for _ in range(ai_limits.PREVIEWS_PER_MINUTE)]
+        AIUsage.objects.bulk_create(rows)
+        response = self.post(kind="preview")
+        self.assertEqual(response.status_code, 429)
+        self.assertTrue(response.json()["limit"])
+        self.assertEqual(self.post().status_code, 200)  # the real message still goes through
+
+        daily = 3 * ai_limits.PREVIEWS_PER_VOICE_MESSAGE  # AI_SEARCH_DAILY_LIMIT=3 here
+        AIUsage.objects.filter(kind=AIUsage.Kind.VOICE_PREVIEW).update(created_at=now - timedelta(minutes=5))
+        AIUsage.objects.bulk_create(
+            [AIUsage(user=self.user, kind=AIUsage.Kind.VOICE_PREVIEW, created_at=now - timedelta(minutes=5))
+             for _ in range(daily - ai_limits.PREVIEWS_PER_MINUTE)])
+        self.assertIn("used up", self.post(kind="preview").json()["error"])
+
+    @override_settings(AI_GLOBAL_DAILY_LIMIT=22)
+    def test_previews_leave_the_last_calls_of_the_day_to_real_messages(self):
+        other = User.objects.create_user(username="other@yale.edu", email="other@yale.edu")
+        AIUsage.objects.create(user=other, kind=AIUsage.Kind.SEARCH, created_at=timezone.now())
+        self.assertEqual(self.post(kind="preview").status_code, 200)  # 21 left before: fine
+        response = self.post(kind="preview")  # 20 left: the reserve
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("paused", response.json()["error"])
+        self.assertEqual(self.post().status_code, 200)
+
+    def test_preview_view_passes_the_flag(self):
+        with mock.patch("core.ai_search_views.voice.transcribe", return_value="hi") as transcribe:
+            self.post(kind="preview")
+            self.post()
+        self.assertEqual([c.kwargs.get("preview") for c in transcribe.call_args_list], [True, False])
 
 
 class ValidateWavTests(TestCase):

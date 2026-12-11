@@ -1210,6 +1210,10 @@
   var MAX_RECORDING_MS = 30000;  // the server takes at most about 60 s (core/voice.py)
   var WAV_RATE = 16000;          // 16 kHz mono is plenty for speech and keeps uploads small
   var MIN_RECORDING_SECONDS = 0.3;
+  // Live transcript: every 2.5 s the new audio is transcribed on the server and
+  // appended; the message itself comes from one full transcription at the end.
+  var PREVIEW_MS = 2500;
+  var PREVIEW_MIN_LEVEL = 0.01;  // RMS below this is silence: no call
   // Light outline icons (emoji speakers were too dark to see on the panel).
   var VOLUME_ON_ICON = aiVolume.innerHTML;
   var VOLUME_OFF_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
@@ -1260,6 +1264,7 @@
   // Free the microphone (the browser's recording indicator goes away).
   function releaseRecording(rec) {
     window.clearTimeout(rec.timer);
+    window.clearInterval(rec.previewTimer);
     try { if (rec.source) rec.source.disconnect(); } catch (e) { /* already disconnected */ }
     try { if (rec.node) rec.node.disconnect(); } catch (e) { /* already disconnected */ }
     if (rec.stream) rec.stream.getTracks().forEach(function (track) { track.stop(); });
@@ -1296,7 +1301,7 @@
     stopSpeaking();
     aiTranscript.hidden = true;
     if (recording) return;
-    var rec = { chunks: [], cancelled: false };
+    var rec = { chunks: [], cancelled: false, previews: [], previewFrom: 0 };
     recording = rec;
     setVoiceStatus("Starting the microphone…");
     navigator.mediaDevices.getUserMedia({
@@ -1316,8 +1321,11 @@
       rec.node.connect(rec.ctx.destination);
       if (rec.ctx.resume) rec.ctx.resume();
       rec.timer = window.setTimeout(finishListening, MAX_RECORDING_MS);
+      rec.previewTimer = window.setInterval(function () { sendPreview(rec); }, PREVIEW_MS);
       showListening(true);
       setVoiceStatus("Listening… speak now. Tap the microphone to stop.");
+      aiTranscript.textContent = "";
+      aiTranscript.hidden = false;
     }).catch(function (err) {
       if (recording === rec) recording = null;
       if (rec.cancelled) return;
@@ -1343,10 +1351,53 @@
     }
     var wav = encodeWav(rec.chunks, rec.rate);
     if (!wav) {
+      aiTranscript.hidden = true;
       setVoiceStatus("I didn't hear anything. Tap the microphone to try again.");
       return;
     }
-    transcribe(wav);
+    transcribe(wav, rec);
+  }
+
+  function loudEnough(chunks) {
+    var sum = 0, count = 0;
+    chunks.forEach(function (chunk) {
+      for (var i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+      count += chunk.length;
+    });
+    return count > 0 && Math.sqrt(sum / count) >= PREVIEW_MIN_LEVEL;
+  }
+
+  function showLiveTranscript(rec) {
+    if (rec.finalDone) return;
+    aiTranscript.textContent = rec.previews.filter(Boolean).join(" ");
+  }
+
+  // Transcribe the audio recorded since the last preview, for the live transcript.
+  // Previews never send anything; a failed or refused one just leaves a gap.
+  function sendPreview(rec) {
+    if (rec.cancelled || rec.previewsOff || !rec.rate) return;
+    var chunks = rec.chunks.slice(rec.previewFrom);
+    rec.previewFrom = rec.chunks.length;
+    if (!loudEnough(chunks)) return;
+    var wav = encodeWav(chunks, rec.rate);
+    if (!wav) return;
+    var index = rec.previews.push("") - 1;
+    var body = new FormData();
+    body.append("audio", wav, "preview.wav");
+    body.append("kind", "preview");
+    fetch(transcribeUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-CSRFToken": csrfToken() },
+      body: body,
+    }).then(function (response) {
+      if (response.status === 429) rec.previewsOff = true;  // budget used up: stop previewing
+      return response.ok ? response.json() : null;
+    }).then(function (payload) {
+      if (!payload || rec.finalDone) return;
+      rec.previews[index] = (payload.text || "").trim();
+      showLiveTranscript(rec);
+    }).catch(function () { /* the final transcription still runs */ });
   }
 
   // 16 kHz, 16-bit mono PCM WAV from the recorded Float32 chunks (null if too short).
@@ -1378,7 +1429,7 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
-  function transcribe(wav) {
+  function transcribe(wav, rec) {
     var request = { cancelled: false };
     transcribing = request;
     setVoiceStatus("Got it, writing down what you said…");
@@ -1396,6 +1447,8 @@
     }).then(function (result) {
       if (request.cancelled) return;
       transcribing = null;
+      rec.finalDone = true;  // late previews are ignored from here on
+      aiTranscript.hidden = true;
       if (!result.ok) {
         setVoiceStatus(result.payload.error || "Voice input isn't available right now. Try again, or type instead.");
         return;
@@ -1410,6 +1463,8 @@
     }).catch(function () {
       if (request.cancelled) return;
       transcribing = null;
+      rec.finalDone = true;
+      aiTranscript.hidden = true;
       setVoiceStatus("Couldn't reach the server. Check your connection and try again.");
     });
   }

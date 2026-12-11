@@ -194,6 +194,7 @@ class AIUsage(models.Model):
         IMAGE_GENERATION = "image_generation", "AI event image generation"
         HEADLINE_GENERATION = "headline_generation", "AI event headline generation"
         VOICE_TRANSCRIPTION = "voice_transcription", "AI voice message transcription"
+        VOICE_PREVIEW = "voice_preview", "AI live voice transcript preview"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
