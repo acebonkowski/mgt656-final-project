@@ -400,40 +400,45 @@ class AiVoiceTests(TestCase):
         self.assertIn('aiVoiceExit.hidden = value !== "voice";', body)  # X only in voice mode
         self.assertIn("stopSpeaking();", body)                          # text mode never speaks
 
-    def test_uses_the_browser_speech_api_with_a_fallback_message(self):
-        self.assertIn("window.SpeechRecognition || window.webkitSpeechRecognition", self.source)
+    def test_records_the_microphone_with_a_fallback_message(self):
+        """#194: no browser speech service; we record and our server transcribes."""
+        self.assertNotIn("SpeechRecognition", self.source)
+        self.assertIn("navigator.mediaDevices.getUserMedia", self.source)
         self.assertIn("Voice isn't supported in this browser. You can type instead.", self.source)
-        unsupported = self.source.split("if (!Recognition) {", 1)[1].split("}", 1)[0]
+        unsupported = self.source.split("if (!canRecord) {", 1)[1].split("}", 1)[0]
         self.assertIn('setInputMode("text")', unsupported)
+        self.assertIn('data-ai-transcribe-url="/events/search/ai/transcribe/"', self.html)
 
-    def test_live_transcript_is_sent_as_a_message(self):
-        self.assertIn("current.interimResults = true;", self.source)
-        self.assertIn("aiTranscript.textContent = (heard + interim).trim();", self.source)
-        self.assertIn("sendToAi(text);  // the transcript becomes a chat message", self.source)
+    def test_recording_is_sent_as_a_16_khz_mono_wav(self):
+        self.assertIn("var WAV_RATE = 16000;", self.source)
+        wav = self.source.split("function encodeWav(chunks, rate) {", 1)[1].split("\n  }\n", 1)[0]
+        for part in ('text(0, "RIFF")', 'text(8, "WAVE")', "view.setUint16(22, 1, true);",
+                     "view.setUint16(34, 16, true);", 'type: "audio/wav"'):
+            self.assertIn(part, wav)
+        self.assertIn('body.append("audio", wav, "voice.wav");', self.source)
 
-    def test_a_tap_stops_listening_at_once_and_finishes_without_the_end_event(self):
-        """#190: the mic stopped only when the browser sent `end`, which Safari often doesn't."""
+    def test_transcript_is_sent_as_a_message(self):
+        transcribe = self.source.split("function transcribe(wav) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("fetch(transcribeUrl, {", transcribe)
+        self.assertIn("sendToAi(text);  // the transcript becomes a chat message", transcribe)
+        self.assertIn("I didn't catch that.", transcribe)  # empty transcript: nothing sent
+        self.assertIn("if (request.cancelled) return;", transcribe)
+
+    def test_a_tap_stops_recording_at_once_and_frees_the_microphone(self):
         click = self.source.split('aiMic.addEventListener("click", function () {', 1)[1].split("});", 1)[0]
         self.assertIn("finishListening();", click)
-        self.assertNotIn("recognizer.stop();", click)
         finish = self.source.split("function finishListening() {", 1)[1].split("\n  }\n", 1)[0]
-        self.assertIn("showListening(false);", finish)  # the UI stops right away
-        self.assertIn("current.stop();", finish)
-        self.assertIn("STOP_TIMEOUT_MS", finish)        # and finishes by itself
-        self.assertIn("current.abort();", finish)
-        self.assertIn("current.finish();", finish)
-
-    def test_unfinalised_words_are_still_sent_once(self):
-        """#190: words shown only as interim text were dropped when listening ended."""
-        finish = self.source.split("current.finish = function () {", 1)[1].split("\n    };\n", 1)[0]
-        self.assertIn("(heard.trim() || interim.trim()).slice(0, 300)", finish)
-        self.assertIn("if (current.finished || current.cancelled) return;", finish)
-        self.assertIn("current.onend = current.finish;", self.source)
+        self.assertIn("releaseRecording(rec);", finish)
+        self.assertIn("showListening(false);", finish)
+        self.assertIn("transcribe(wav);", finish)
+        release = self.source.split("function releaseRecording(rec) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("track.stop();", release)  # the browser's recording indicator goes away
+        self.assertIn("var MAX_RECORDING_MS = 30000;", self.source)  # stops by itself
 
     def test_leaving_voice_mode_cancels_without_sending(self):
         stop = self.source.split("function stopListening() {", 1)[1].split("\n  }\n", 1)[0]
-        self.assertIn("[recognizer, finishing]", stop)  # also one still finishing after a tap
-        self.assertIn("current.cancelled = true;", stop)
+        self.assertIn("recording.cancelled = true;", stop)
+        self.assertIn("transcribing.cancelled = true;", stop)  # also a transcription in flight
 
     def test_suggestion_answers_have_no_count_box(self):
         """#192: suggestions state their count in the message; the footer is only for View All."""
@@ -458,7 +463,7 @@ class AiVoiceTests(TestCase):
         self.assertIn("aiVolume.innerHTML = muted ? VOLUME_OFF_ICON : VOLUME_ON_ICON;", self.source)
 
     def test_microphone_permission_denied_is_explained(self):
-        self.assertIn('event.error === "not-allowed"', self.source)
+        self.assertIn('err.name === "NotAllowedError"', self.source)
         self.assertIn("Microphone access is blocked", self.source)
 
     def test_voice_stops_when_leaving_ai_mode_or_resetting_the_chat(self):

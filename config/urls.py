@@ -5,7 +5,9 @@ from accounts import views as accounts_views
 from core import views, settings_views
 from core.photo_views import profile_photo
 from core.event_import.views import trigger_import
-from core.ai_search_views import ai_search_reset_view, ai_search_view, ai_suggest_view
+from core.ai_search_views import (
+    ai_search_reset_view, ai_search_view, ai_suggest_view, ai_transcribe_view,
+)
 from core.attendance_views import set_going
 from core import friends_views, invitation_views
 from core.favorite_views import set_favorite
@@ -47,6 +49,7 @@ urlpatterns = [
     path("events/search/ai/", ai_search_view, name="ai_search"),
     path("events/search/ai/reset/", ai_search_reset_view, name="ai_search_reset"),
     path("events/search/ai/suggest/", ai_suggest_view, name="ai_suggest"),
+    path("events/search/ai/transcribe/", ai_transcribe_view, name="ai_transcribe"),
     path("saved-searches/", save_search_view, name="save_search"),
     path("saved-searches/<int:search_id>/update/", update_search_view, name="update_saved_search"),
     path("saved-searches/<int:search_id>/delete/", delete_search_view, name="delete_saved_search"),

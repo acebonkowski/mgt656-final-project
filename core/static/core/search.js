@@ -1187,9 +1187,9 @@
 
   // --- Input modes and voice (#36) --------------------------------------------------
   // start: attach | large microphone | type.  text: message box, small microphone
-  // at the top right, nothing spoken.  voice: live transcript, replies read aloud,
-  // volume/mute at the bottom right, X at the top right back to text.
-  // Speech recognition and speech output are the browser's own (Web Speech API).
+  // at the top right, nothing spoken.  voice: recorded and transcribed on our server
+  // (#194), replies read aloud, volume/mute at the bottom right, X at the top right
+  // back to text. Speech output is the browser's own (speechSynthesis).
 
   var aiControls = byId("search-ai-controls");
   var aiMic = byId("search-ai-mic");
@@ -1199,13 +1199,23 @@
   var aiVolume = byId("search-ai-volume");
   var aiVoiceStatus = byId("search-ai-voice-status");
   var aiTranscript = byId("search-ai-transcript");
-  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Voice input (#194): we record the microphone ourselves and our server turns
+  // it into text. Chrome's own speech service sent audio to Google and, for some
+  // users, never answered, and several browsers don't offer it at all.
+  var transcribeUrl = panel.dataset.aiTranscribeUrl;
+  var AudioCtx = window.AudioContext || window.webkitAudioContext;
+  var canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && AudioCtx && transcribeUrl);
   var VOICE_UNSUPPORTED = "Voice isn't supported in this browser. You can type instead.";
+  var MIC_BLOCKED = "Microphone access is blocked. Allow it in your browser, or type instead.";
+  var MAX_RECORDING_MS = 30000;  // the server takes at most about 60 s (core/voice.py)
+  var WAV_RATE = 16000;          // 16 kHz mono is plenty for speech and keeps uploads small
+  var MIN_RECORDING_SECONDS = 0.3;
   // Light outline icons (emoji speakers were too dark to see on the panel).
   var VOLUME_ON_ICON = aiVolume.innerHTML;
   var VOLUME_OFF_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
   var aiInputMode = "start";
-  var recognizer = null;
+  var recording = null;     // the microphone recording in progress
+  var transcribing = null;  // the transcription request in flight
   var muted = false;
 
   function setVoiceStatus(message) {
@@ -1242,43 +1252,32 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  // How long to wait for the browser's own end event after a tap on the mic
-  // before finishing anyway (#190: Safari often never sends it).
-  var STOP_TIMEOUT_MS = 1500;
-  var finishing = null;  // a recognizer stopped by a tap, waiting for its last words
-
   function showListening(on) {
     aiMic.classList.toggle("is-listening", on);
     aiMic.setAttribute("aria-pressed", String(on));
   }
 
-  // Cancel without sending (leaving voice mode), also one that is still finishing.
-  function stopListening() {
-    [recognizer, finishing].forEach(function (current) {
-      if (!current) return;
-      current.cancelled = true;  // so its end event doesn't send anything
-      window.clearTimeout(current.stopTimer);
-      try { current.abort(); } catch (e) { /* already stopped */ }
-    });
-    recognizer = null;
-    finishing = null;
-    showListening(false);
+  // Free the microphone (the browser's recording indicator goes away).
+  function releaseRecording(rec) {
+    window.clearTimeout(rec.timer);
+    try { if (rec.source) rec.source.disconnect(); } catch (e) { /* already disconnected */ }
+    try { if (rec.node) rec.node.disconnect(); } catch (e) { /* already disconnected */ }
+    if (rec.stream) rec.stream.getTracks().forEach(function (track) { track.stop(); });
+    if (rec.ctx && rec.ctx.close) rec.ctx.close().catch(function () { /* already closed */ });
   }
 
-  // A tap while listening (#190): stop at once in the UI, let the browser deliver
-  // its last words, and finish without it if its end event doesn't come.
-  function finishListening() {
-    var current = recognizer;
-    if (!current) return;
-    recognizer = null;
-    finishing = current;
+  // Cancel without sending (leaving voice mode), also a transcription in flight.
+  function stopListening() {
+    if (recording) {
+      recording.cancelled = true;
+      releaseRecording(recording);
+      recording = null;
+    }
+    if (transcribing) {
+      transcribing.cancelled = true;
+      transcribing = null;
+    }
     showListening(false);
-    setVoiceStatus("Got it\u2026");
-    try { current.stop(); } catch (e) { /* already stopped */ }
-    current.stopTimer = window.setTimeout(function () {
-      try { current.abort(); } catch (e) { /* already stopped */ }
-      current.finish();
-    }, STOP_TIMEOUT_MS);
   }
 
   function stopVoice() {
@@ -1287,7 +1286,7 @@
   }
 
   function startListening() {
-    if (!Recognition) {
+    if (!canRecord) {
       setInputMode("text");
       showAttachmentError(VOICE_UNSUPPORTED);
       return;
@@ -1295,71 +1294,129 @@
     showAttachmentError("");
     setInputMode("voice");
     stopSpeaking();
-    var heard = "";
-    var interim = "";
-    var current = new Recognition();
-    current.lang = "en-US";
-    current.interimResults = true;
-    current.continuous = false;
-    current.maxAlternatives = 1;
-    current.onstart = function () {
-      if (recognizer !== current) return;  // already stopped or cancelled
+    aiTranscript.hidden = true;
+    if (recording) return;
+    var rec = { chunks: [], cancelled: false };
+    recording = rec;
+    setVoiceStatus("Starting the microphone…");
+    navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    }).then(function (stream) {
+      rec.stream = stream;
+      if (rec.cancelled) { releaseRecording(rec); return; }
+      rec.ctx = new AudioCtx();
+      rec.rate = rec.ctx.sampleRate;
+      rec.source = rec.ctx.createMediaStreamSource(stream);
+      // ScriptProcessor runs in every browser we support; it outputs silence.
+      rec.node = rec.ctx.createScriptProcessor(4096, 1, 1);
+      rec.node.onaudioprocess = function (event) {
+        if (!rec.cancelled) rec.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      };
+      rec.source.connect(rec.node);
+      rec.node.connect(rec.ctx.destination);
+      if (rec.ctx.resume) rec.ctx.resume();
+      rec.timer = window.setTimeout(finishListening, MAX_RECORDING_MS);
       showListening(true);
-      setVoiceStatus("Listening\u2026 speak now. Tap the microphone to stop.");
-      aiTranscript.textContent = "";
-      aiTranscript.hidden = false;
-    };
-    current.onresult = function (event) {
-      if (current.cancelled) return;
-      interim = "";
-      heard = "";
-      for (var i = 0; i < event.results.length; i++) {
-        if (event.results[i].isFinal) heard += event.results[i][0].transcript;
-        else interim += event.results[i][0].transcript;
-      }
-      aiTranscript.textContent = (heard + interim).trim();
-    };
-    current.onerror = function (event) {
-      if (current.cancelled) return;
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        showAttachmentError("Microphone access is blocked. Allow it in your browser, or type instead.");
-      } else if (event.error === "no-speech") {
-        setVoiceStatus("I didn't hear anything. Tap the microphone to try again.");
-      } else if (event.error !== "aborted") {
-        setVoiceStatus("Voice input stopped. Tap the microphone to try again.");
-      }
-    };
-    // Runs once, from the end event or the stop timeout. Sends the final words, or
-    // the last interim words when the browser never finalised them (#190).
-    current.finish = function () {
-      if (current.finished || current.cancelled) return;
-      current.finished = true;
-      window.clearTimeout(current.stopTimer);
-      if (recognizer === current) recognizer = null;
-      if (finishing === current) finishing = null;
-      if (!recognizer) showListening(false);  // a newer recording keeps its state
-      var text = (heard.trim() || interim.trim()).slice(0, 300);
-      if (text) {
-        setVoiceStatus("");
-        aiTranscript.hidden = true;
-        sendToAi(text);  // the transcript becomes a chat message
-      } else if (!aiVoiceStatus.textContent || /Listening|Got it/.test(aiVoiceStatus.textContent)) {
-        setVoiceStatus("Tap the microphone and say what you're looking for.");
-      }
-    };
-    current.onend = current.finish;
-    recognizer = current;
-    try {
-      current.start();
-    } catch (e) {
-      recognizer = null;
-      setVoiceStatus("Voice input couldn't start. Tap the microphone to try again.");
+      setVoiceStatus("Listening… speak now. Tap the microphone to stop.");
+    }).catch(function (err) {
+      if (recording === rec) recording = null;
+      if (rec.cancelled) return;
+      showListening(false);
+      setVoiceStatus("");
+      var blocked = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+      showAttachmentError(blocked ? MIC_BLOCKED :
+        "The microphone couldn't start. Check that one is connected, or type instead.");
+    });
+  }
+
+  // A tap while listening: stop at once and send what was said to be transcribed.
+  function finishListening() {
+    var rec = recording;
+    if (!rec) return;
+    recording = null;
+    rec.cancelled = true;  // also stops a recording that is still starting
+    releaseRecording(rec);
+    showListening(false);
+    if (!rec.rate) {
+      setVoiceStatus("The microphone was still starting. Tap it and try again.");
+      return;
     }
+    var wav = encodeWav(rec.chunks, rec.rate);
+    if (!wav) {
+      setVoiceStatus("I didn't hear anything. Tap the microphone to try again.");
+      return;
+    }
+    transcribe(wav);
+  }
+
+  // 16 kHz, 16-bit mono PCM WAV from the recorded Float32 chunks (null if too short).
+  function encodeWav(chunks, rate) {
+    var length = chunks.reduce(function (sum, chunk) { return sum + chunk.length; }, 0);
+    if (length < rate * MIN_RECORDING_SECONDS) return null;
+    var input = new Float32Array(length);
+    var offset = 0;
+    chunks.forEach(function (chunk) { input.set(chunk, offset); offset += chunk.length; });
+    var ratio = rate / WAV_RATE;
+    var count = Math.floor(length / ratio);
+    var view = new DataView(new ArrayBuffer(44 + count * 2));
+    function text(at, value) {
+      for (var i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i));
+    }
+    text(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); text(8, "WAVE");
+    text(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, WAV_RATE, true);
+    view.setUint32(28, WAV_RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, "data"); view.setUint32(40, count * 2, true);
+    for (var i = 0; i < count; i++) {
+      // Average the samples that fall into this output sample (a simple low-pass).
+      var start = Math.floor(i * ratio), end = Math.min(length, Math.floor((i + 1) * ratio));
+      var sum = 0;
+      for (var j = start; j < end; j++) sum += input[j];
+      var sample = Math.max(-1, Math.min(1, sum / Math.max(1, end - start)));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+    }
+    return new Blob([view], { type: "audio/wav" });
+  }
+
+  function transcribe(wav) {
+    var request = { cancelled: false };
+    transcribing = request;
+    setVoiceStatus("Got it, writing down what you said…");
+    var body = new FormData();
+    body.append("audio", wav, "voice.wav");
+    fetch(transcribeUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-CSRFToken": csrfToken() },
+      body: body,
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        return { ok: response.ok, payload: payload };
+      });
+    }).then(function (result) {
+      if (request.cancelled) return;
+      transcribing = null;
+      if (!result.ok) {
+        setVoiceStatus(result.payload.error || "Voice input isn't available right now. Try again, or type instead.");
+        return;
+      }
+      var text = (result.payload.text || "").trim();
+      if (!text) {
+        setVoiceStatus("I didn't catch that. Tap the microphone and try again.");
+        return;
+      }
+      setVoiceStatus("");
+      sendToAi(text);  // the transcript becomes a chat message
+    }).catch(function () {
+      if (request.cancelled) return;
+      transcribing = null;
+      setVoiceStatus("Couldn't reach the server. Check your connection and try again.");
+    });
   }
 
   aiMic.addEventListener("click", function () {
-    if (recognizer) {
-      finishListening();  // what was heard is sent
+    if (recording) {
+      finishListening();  // what was said is transcribed and sent
       return;
     }
     startListening();

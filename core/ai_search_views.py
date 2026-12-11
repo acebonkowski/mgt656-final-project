@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from core import ai_assistant, ai_limits, ai_search, llm
+from core import ai_assistant, ai_limits, ai_search, llm, voice
 from core.models import AIUsage
 from core.photo_storage import StorageUnavailable
 from core.photo_validation import validate_event_photo
@@ -161,3 +161,36 @@ def ai_search_reset_view(request):
     """"New chat": forget the conversation."""
     request.session.pop(ai_search.HISTORY_SESSION_KEY, None)
     return JsonResponse({"ok": True})
+
+
+@login_required
+@never_cache
+@require_POST
+def ai_transcribe_view(request):
+    """POST audio=<16 kHz mono WAV> -> {"text": "..."} (#194).
+
+    The words go back to the browser, which sends them through ai_search_view
+    like a typed message. The recording is read in memory and never stored.
+    """
+    if getattr(request, "photo_upload_error", None):  # too big or several files
+        return error(voice.TOO_LONG, 400)
+    upload = request.FILES.get("audio")
+    if upload is None:
+        return error(voice.NOT_WAV, 400)
+    data = upload.read(voice.MAX_AUDIO_BYTES + 1)
+    try:
+        voice.validate_wav(data)
+    except ValidationError as exc:
+        return error(exc.messages[0], 400)
+    if not llm.configured():
+        return error(UNAVAILABLE, 503)
+    try:
+        ai_limits.reserve(request.user, AIUsage.Kind.VOICE_TRANSCRIPTION)
+    except ai_limits.LimitReached as exc:
+        return error(str(exc), 429, limit=True)
+    try:
+        text = voice.transcribe(data)
+    except llm.LLMUnavailable:  # also LLMInvalidResponse
+        logger.warning("voice transcription failed")
+        return error("Voice input isn't available right now. Try again in a moment, or type instead.", 503)
+    return JsonResponse({"text": text})

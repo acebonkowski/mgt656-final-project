@@ -49,12 +49,17 @@ def check(user, kind, now=None):
     if is_exempt(user):
         return
 
+    # A voice message is transcribed, then searched: its transcription has its own
+    # counters (same limits), so it doesn't use up two search messages (#194).
+    voice = AIUsage.Kind.VOICE_TRANSCRIPTION
     mine = AIUsage.objects.filter(user=user)
+    mine = mine.filter(kind=voice) if kind == voice else mine.exclude(kind=voice)
     if mine.filter(created_at__gte=now - timedelta(minutes=1)).count() >= settings.AI_SEARCH_PER_MINUTE_LIMIT:
         raise LimitReached("You're sending messages quickly. Wait a minute and try again.")
     if mine.filter(created_at__gte=today).count() >= settings.AI_SEARCH_DAILY_LIMIT:
+        what = "voice messages" if kind == voice else "AI searches"
         raise LimitReached(
-            f"You've used today's {settings.AI_SEARCH_DAILY_LIMIT} AI searches. "
+            f"You've used today's {settings.AI_SEARCH_DAILY_LIMIT} {what}. "
             "Try again tomorrow; manual search still works."
         )
     if kind == AIUsage.Kind.IMAGE_SEARCH and (

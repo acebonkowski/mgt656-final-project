@@ -193,6 +193,7 @@ class AIUsage(models.Model):
         IMAGE_SEARCH = "image_search", "AI search with an image"
         IMAGE_GENERATION = "image_generation", "AI event image generation"
         HEADLINE_GENERATION = "headline_generation", "AI event headline generation"
+        VOICE_TRANSCRIPTION = "voice_transcription", "AI voice message transcription"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
