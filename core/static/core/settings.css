@@ -1,6 +1,11 @@
 .settings-topbar { display: flex; justify-content: space-between; align-items: center; }
 .settings-main { max-width: 40rem; }
 .settings-section { margin: 1.5rem 0; padding-bottom: 1.5rem; border-bottom: 1px solid #72839c55; }
+/* Username under the picture (#169), centered like the photo control (#168); link matches the search panel's tertiary button. */
+.settings-identity { text-align: center; }
+.settings-username { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.settings-tertiary { display: inline-flex; align-items: center; min-height: 44px; color: #9fcbff; font-weight: 600; text-decoration: none; }
+.settings-tertiary:hover, .settings-tertiary:focus-visible { text-decoration: underline; }
 .settings-main label { display: block; margin: .5rem 0; }
 .settings-main button, .settings-delete-link { min-height: 44px; padding: .6rem 1rem; font: inherit; cursor: pointer; }
 .settings-delete-link, .settings-cancel { display: inline-block; }

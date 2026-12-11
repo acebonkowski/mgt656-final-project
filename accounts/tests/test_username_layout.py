@@ -1,4 +1,4 @@
-"""Change-username page: roomier rows and a back arrow to Friends (#128).
+"""Change-username page: roomier rows and a back arrow (#128), to Settings since #169.
 
 Spacing is pinned through the CSS rules; how it looks at 375px and desktop is
 in the PR's screenshots.
@@ -12,7 +12,7 @@ from accounts.tests.test_usernames import USERNAME_URL, make_user
 from core.tests.test_glass import css_rule, static_source
 
 BACK_ARROW = re.compile(
-    r'<a class="back" href="/friends/" aria-label="Back to Friends">&larr;</a>')
+    r'<a class="back" href="/settings/" aria-label="Back to Settings">&larr;</a>')
 
 
 class BackArrowTests(TestCase):
@@ -27,18 +27,19 @@ class BackArrowTests(TestCase):
         self.client.force_login(make_user("ari@yale.edu", "ari"))
         html = self.client.get(USERNAME_URL).content.decode()
         self.assertNotIn("← Friends", html)
-        self.assertEqual(html.count('href="/friends/"'), 1)
+        self.assertNotIn('href="/friends/"', html)
+        self.assertEqual(html.count('href="/settings/"'), 1)
 
-    def test_the_arrow_lands_on_friends(self):
+    def test_the_arrow_lands_on_settings(self):
         self.client.force_login(make_user("ari@yale.edu", "ari"))
         html = self.client.get(USERNAME_URL).content.decode()
         href = re.search(r'<a class="back" href="([^"]+)"', html).group(1)
         response = self.client.get(href)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "<title>Friends")
+        self.assertContains(response, "<title>Settings")
 
     def test_first_time_choosers_get_no_arrow(self):
-        # The gate sends them here; there is no Friends page to go back to yet.
+        # The gate sends them here; they cannot open Settings yet.
         self.client.force_login(make_user("new@yale.edu", ""))
         response = self.client.get(USERNAME_URL)
         self.assertContains(response, "Choose a Username.")
@@ -50,7 +51,7 @@ class RowSpacingTests(TestCase):
         self.client.force_login(make_user("ari@yale.edu", "ari"))
         response = self.client.get(USERNAME_URL)
         for marker in ('class="username-page"', 'class="username-form"',
-                       'class="username-field"', "accounts/auth.css?v=username-128"):
+                       'class="username-field"', "accounts/auth.css?v=branding-162"):
             self.assertContains(response, marker)
 
 

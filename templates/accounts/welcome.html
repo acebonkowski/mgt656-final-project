@@ -1,6 +1,6 @@
 {% extends "accounts/base.html" %}
 {% load static %}
-{% block title %}Welcome · Yale Events{% endblock %}
+{% block title %}Welcome · {{ app_name }}{% endblock %}
 {% block body_class %} landing-screen{% endblock %}
 {% block page %}
   {# Landing page (#165). Desktop: intro on the left, login on the right. Mobile: the intro #}
@@ -8,19 +8,24 @@
   <div class="landing {% if show_intro %}landing--intro{% else %}landing--login{% endif %}">
     <section class="landing-intro" aria-labelledby="landing-headline">
       <div class="landing-logo">
-        <img src="{% static 'core/bulldog.svg' %}" width="44" height="44" alt="">
-        <span>Yale Events</span>
+        {% if app_logo_static_path %}
+          {% include "branding/logo.html" %}
+        {% else %}
+          <img src="{% static 'core/bulldog.svg' %}" width="44" height="44" alt="">
+          <span>{{ app_name }}</span>
+        {% endif %}
       </div>
       <div class="landing-copy">
-        <h2 id="landing-headline">Your Next Favorite Night at Yale Starts Here.</h2>
-        <p>Every talk, show, workshop and social across campus on one map. Ask our AI what is
+        <h2 id="landing-headline">Your Next Favorite Night Starts Here.</h2>
+        <p>Every talk, show, workshop and social across New Haven and Yale on one map. Ask our AI what is
           on, see what your friends are going to, and never miss the good stuff again.</p>
       </div>
       <a class="primary landing-discover" href="{% url 'accounts:welcome' %}?start=1">Discover now</a>
     </section>
 
     <main class="auth-card glass landing-form">
-      <h1>Welcome.</h1>
+      {% include "branding/logo.html" %}
+      <h1>Welcome to {{ app_name }}</h1>
       <form method="post" action="{% url 'accounts:welcome' %}" novalidate>
         {% csrf_token %}
         <label for="email">Your Yale Email Address</label>

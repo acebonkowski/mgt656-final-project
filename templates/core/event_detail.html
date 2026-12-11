@@ -6,13 +6,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
-  <title>{{ event.name }} · Yale Events</title>
+  <title>{{ event.name }} · {{ app_name }}</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
   <link rel="stylesheet" href="{% static 'core/map.css' %}?v=overflow-125-envelope-115-checkbox-129-panel-116-sent-117-toast-127-going-167">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/event_people.css' %}">
   <link rel="stylesheet" href="{% static 'core/favorites.css' %}">
   <link rel="stylesheet" href="{% static 'core/toast.css' %}">
+  {% include "branding/favicon.html" %}
 </head>
 <body class="event-detail-page">
 {% include "core/_toast.html" %}

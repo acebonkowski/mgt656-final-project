@@ -1,9 +1,10 @@
 """
-Settings page (#83): attendance visibility, profile photo, delete account.
+Settings page (#83): attendance visibility, profile photo, username (#169), delete account.
 Photo storage is mocked; nothing touches the network.
 """
 
 import base64
+import re
 from datetime import timedelta
 from unittest import mock
 
@@ -89,6 +90,58 @@ class SettingsPhotoTests(SettingsBase):
 
     def test_page_posts_photos_to_existing_endpoint(self):
         self.assertContains(self.client.get(self.url), f'action="{reverse("profile_photo")}"')
+
+
+class SettingsUsernameTests(SettingsBase):
+    EDIT_LINK = '<a class="settings-tertiary" href="/username/?next=/settings/">Edit username</a>'
+
+    def setUp(self):
+        super().setUp()
+        self.profile.username = "ace"
+        self.profile.onboarding_complete = True
+        self.profile.save()
+
+    def edit_href(self):
+        html = self.client.get(self.url).content.decode()
+        return re.search(r'<a class="settings-tertiary" href="([^"]+)"', html).group(1)
+
+    def test_username_then_edit_button_sit_below_the_picture(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, '<p class="settings-username" id="settings-username">@ace</p>', html=True)
+        self.assertContains(response, self.EDIT_LINK, html=True)
+        html = response.content.decode()
+        order = [html.index(marker) for marker in
+                 ('id="photo-form"', 'id="settings-photo"', 'id="photo-status"',
+                  'id="settings-username"', "Edit username")]
+        self.assertEqual(order, sorted(order))
+
+    def test_editing_from_settings_saves_and_returns_to_settings(self):
+        page = self.client.get(self.edit_href())
+        self.assertContains(page, "Change Your Username.")
+        self.assertContains(page, '<input type="hidden" name="next" value="/settings/">', html=True)
+        response = self.client.post(reverse("username"), {
+            "username": "Ace.B", "next": page.context["next"]}, follow=True)
+        self.assertRedirects(response, "/settings/")
+        self.assertContains(response, "@ace.b")
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.username, "ace.b")
+
+    def test_a_refused_name_is_not_saved_and_a_retry_still_returns_to_settings(self):
+        other = get_user_model().objects.create_user(username="o@yale.edu")
+        Profile.objects.create(user=other, username="taken")
+        response = self.client.post(reverse("username"), {"username": "taken", "next": "/settings/"})
+        self.assertContains(response, "That username is taken.", status_code=400)
+        self.assertEqual(response.context["next"], "/settings/")
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.username, "ace")
+
+    def test_no_edit_button_before_a_username_exists(self):
+        # Mid-onboarding: onboarding asks for the username, not Settings.
+        Profile.objects.filter(pk=self.profile.pk).update(username="", onboarding_complete=False)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Edit username")
+        self.assertNotContains(response, 'id="settings-username"')
 
 
 class DeleteAccountTests(SettingsBase):

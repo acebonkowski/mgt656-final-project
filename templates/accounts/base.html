@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
-  <title>{% block title %}Yale Events{% endblock %}</title>
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
-  <link rel="stylesheet" href="{% static 'accounts/auth.css' %}?v=username-128">
+  <link rel="stylesheet" href="{% static 'accounts/auth.css' %}?v=branding-162">
+  {% include "branding/favicon.html" %}
 </head>
 <body class="auth-screen{% block body_class %}{% endblock %}">
   {% block page %}

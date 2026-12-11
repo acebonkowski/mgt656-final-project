@@ -5,6 +5,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
 from accounts.models import Profile
 from core import friends, people, resend
@@ -297,6 +298,15 @@ class AccessAndBadgeTests(FriendsTestCase):
         request = self.request_between(self.bea, self.alex)
         self.client.post(f"/friends/requests/{request.pk}/accept/")
         self.assertEqual(friends.incoming_request_count(self.alex), 1)
+
+    def test_the_friends_page_shows_your_username_read_only(self):
+        # Usernames are changed in Settings only (#169).
+        response = self.client.get("/friends/")
+        self.assertContains(
+            response, """<p id="my-username" class="friends-me">You're <strong>@alex.k</strong></p>""", html=True)
+        self.assertNotContains(response, reverse("username"))
+        self.assertNotContains(response, "Change Username")
+        self.assertNotContains(response, "Edit username")
 
     def test_the_friends_page_uses_a_fixed_number_of_queries(self):
         for number in range(6):
