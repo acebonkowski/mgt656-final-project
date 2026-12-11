@@ -67,6 +67,9 @@ FRIEND_EVENTS = [
 DEMO_EVENT_COUNT = len(WEEKEND_EVENTS) + 1 + len(FRIEND_EVENTS) + 1  # + today + stranger's party
 
 
+ADMIN_DISPLAY_NAME = "Kyle Jensen"
+OLD_ADMIN_DISPLAY_NAME = "Demo administrator"
+
 
 def _keep_password_unusable(user):
     """Make the password unusable without replacing a hash that already is (#184).
@@ -77,6 +80,7 @@ def _keep_password_unusable(user):
     """
     if user.has_usable_password():
         user.set_unusable_password()
+
 
 class Command(BaseCommand):
     help = "Create or update demo data and the grader accounts (safe to run more than once)."
@@ -109,8 +113,12 @@ class Command(BaseCommand):
         _keep_password_unusable(user)
         user.save()
         profile, _ = Profile.objects.get_or_create(user=user)
-        if not profile.display_name:
-            profile.display_name = "Demo administrator" if is_admin else "Demo student"
+        if is_admin:
+            # Real name (#186): replaces the old default but keeps a name chosen in the app.
+            if profile.display_name in ("", OLD_ADMIN_DISPLAY_NAME):
+                profile.display_name = ADMIN_DISPLAY_NAME
+        elif not profile.display_name:
+            profile.display_name = "Demo student"
         self._set_username(profile, ADMIN_USERNAME if is_admin else MEMBER_USERNAME)
         if not profile.program_id:
             profile.program = Program.objects.get(
