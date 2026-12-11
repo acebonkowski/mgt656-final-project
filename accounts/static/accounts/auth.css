@@ -268,6 +268,7 @@ input[aria-invalid="true"] {
   }
 }
 /* Approved logo artwork is configured centrally; keep it legible on phones. */
-.app-logo { display: block; width: 20rem; height: auto; max-width: 100%; object-fit: contain; margin: 0 auto 1rem; }
+/* The logo is the tall party-hat bulldog (#162), so it is sized by height. */
+.app-logo { display: block; width: auto; height: 7rem; max-width: 100%; object-fit: contain; margin: 0 auto 1rem; }
 
-.landing-logo .app-logo { width: 24rem; height: auto; margin: 0; }
+.landing-logo .app-logo { height: 4rem; margin: 0; }
