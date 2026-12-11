@@ -709,9 +709,16 @@
   // same transcript (sessionStorage) so a refresh shows it again.
 
   var CHAT_KEY = "ai-search-chat";
-  var chat = [];       // {role: "user"|"ai"|"error", text, notes, filters, count}
+  // {role: "user"|"ai"|"error", text, notes, filters, count}. AI entries may
+  // carry kind: "refusal" (#172), or the suggestion that produced them.
+  var chat = [];
   var aiEvents = [];   // results of the latest AI answer
   var aiBusy = false;
+
+  // Fixed texts and suggestions from the server (core/ai_assistant.py, #172).
+  var assistant = JSON.parse(byId("search-ai-texts").textContent);
+  var aiSuggest = byId("search-ai-suggest");
+  var aiReengage = byId("search-ai-reengage");
 
   function csrfToken() {
     var input = aiForm.querySelector('input[name="csrfmiddlewaretoken"]');
@@ -824,7 +831,7 @@
       item.appendChild(text);
     }
     if (entry.role === "error") item.setAttribute("role", "alert");
-    if (entry.role !== "ai") return item;
+    if (entry.role !== "ai" || entry.kind === "refusal") return item;
 
     (entry.notes || []).forEach(function (note) {
       var p = document.createElement("p");
@@ -867,6 +874,18 @@
     var intro = aiLog.querySelector(".search-ai-intro");
     aiLog.replaceChildren(intro);
     chat.forEach(function (entry) { aiLog.appendChild(aiEntry(entry)); });
+    updateSuggestions();
+  }
+
+  // The four suggestions (#172) show under the greeting while the chat is empty,
+  // and after a refusal or a failure, the latter with "What would you like to do
+  // instead?" (a refusal already ends with it).
+  function updateSuggestions() {
+    var last = chat[chat.length - 1];
+    var failed = Boolean(last && last.role === "error");
+    var refused = Boolean(last && last.kind === "refusal");
+    aiSuggest.hidden = Boolean(last) && !failed && !refused;
+    aiReengage.hidden = !failed;
   }
 
   function scrollChatToEnd() {
@@ -889,11 +908,17 @@
     aiSend.textContent = busy ? "Searching\u2026" : "Send";
   }
 
-  function lastFilters() {
+  // The latest answer that searched (a refusal searched nothing).
+  function lastAnswer() {
     for (var i = (chat || []).length - 1; i >= 0; i--) {
-      if (chat[i].role === "ai") return chat[i].filters;
+      if (chat[i].role === "ai" && chat[i].kind !== "refusal") return chat[i];
     }
     return null;
+  }
+
+  function lastFilters() {
+    var answer = lastAnswer();
+    return answer ? answer.filters : null;
   }
 
   // --- Attached image (a poster, for example) --------------------------------------
@@ -967,6 +992,11 @@
         return;
       }
       var data = result.payload;
+      if (data.intent === "off_topic") {
+        // The server's fixed refusal; results and pins stay as they were.
+        chat.push({ role: "ai", kind: "refusal", text: data.reply });
+        return;
+      }
       chat.push({ role: "ai", text: data.reply, notes: data.notes || [],
         filters: data.filters || {}, count: data.count });
       aiEvents = data.events || [];

@@ -173,11 +173,18 @@
     </div>
     <div id="search-ai-body" class="search-ai-body">
       <ol id="search-ai-log" class="search-ai-log" role="log" aria-live="polite" aria-label="Conversation">
-        <li class="search-ai-message search-ai-message--ai search-ai-intro">
-          Hi! Tell me what you're in the mood for, like &ldquo;live music this weekend&rdquo; or
-          &ldquo;free food near campus tomorrow&rdquo;, and I'll find matching events.
-        </li>
+        <li class="search-ai-message search-ai-message--ai search-ai-intro">{{ assistant.greeting }}</li>
       </ol>
+      {% comment %}Suggestions (#172): under the greeting while the chat is empty, and
+         again after a refusal or a failure. They never call the AI.{% endcomment %}
+      <div id="search-ai-suggest" class="search-ai-suggest">
+        <p id="search-ai-reengage" class="search-ai-message search-ai-message--ai search-ai-reengage" hidden>{{ assistant.reengage }}</p>
+        <div class="search-ai-suggestions" role="group" aria-label="Suggestions">
+          {% for item in assistant.suggestions %}
+            <button class="search-ai-suggestion" type="button" data-kind="{{ item.kind }}">{{ item.label }}</button>
+          {% endfor %}
+        </div>
+      </div>
       <ol id="search-ai-results" class="search-results" aria-label="AI search results"></ol>
     </div>
     {# Shared by all input modes: attached image, notices, live transcript (#36). #}
@@ -224,6 +231,8 @@
       </div>
     </form>
   </section>
+
+  {{ assistant|json_script:"search-ai-texts" }}
 
   {# Outside the form so it also shows while the panel is collapsed. #}
   <button id="search-this-area" class="search-this-area" type="button" hidden>Search This Area</button>

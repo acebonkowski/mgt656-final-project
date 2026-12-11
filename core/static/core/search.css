@@ -379,6 +379,43 @@
   margin-top: 0.75rem;
 }
 
+/* Suggestions (#172): four buttons under the greeting, a refusal or a failure. */
+.search-ai-suggest {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.search-ai-suggest[hidden] {
+  display: none;
+}
+
+.search-ai-reengage {
+  margin: 0;
+}
+
+.search-ai-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.search-panel .search-ai-suggestion {
+  min-height: 2.75rem;  /* easy to tap on a phone */
+  padding: 0.4rem 0.85rem;
+  border: 1px solid rgba(176, 140, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(176, 140, 255, 0.12);
+  font-size: 0.9rem;
+  white-space: normal;
+  text-align: left;
+}
+
+.search-panel .search-ai-suggestion:hover,
+.search-panel .search-ai-suggestion:focus-visible {
+  background: rgba(176, 140, 255, 0.28);
+}
+
 .search-ai-form {
   display: grid;
   gap: 0.4rem;

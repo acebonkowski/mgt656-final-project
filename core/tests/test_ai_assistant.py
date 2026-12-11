@@ -7,6 +7,8 @@ OpenRouter or the network. Texts come from core.ai_assistant, never copies.
 """
 
 import json
+import re
+from html import unescape
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -17,6 +19,7 @@ from accounts.models import Profile
 from core import ai_assistant, ai_search
 from core.models import AIUsage, Event
 from core.tests.test_ai_search import CONFIGURED, NO_FILTERS, make_event, model_output
+from core.tests.test_search_panel import static_source
 
 URL = "/events/search/ai/"
 User = get_user_model()
@@ -155,3 +158,124 @@ class RefusalTests(TestCase):
         self.chat_json.return_value = off_topic()
         self.post("tell me a joke")
         self.assertEqual(AIUsage.objects.filter(user=self.user).count(), 1)
+
+
+def panel_texts(html):
+    """The JSON block the chat reads its fixed texts from."""
+    block = html.split('<script id="search-ai-texts" type="application/json">', 1)[1]
+    return json.loads(block.split("</script>", 1)[0])
+
+
+class GreetingAndButtonsTests(TestCase):
+    """B2, D4, D7: the greeting and the four buttons come from the server."""
+
+    def setUp(self):
+        self.user = make_user("greet-user@yale.edu", "alexk")
+        self.client.force_login(self.user)
+
+    def page(self):
+        return self.client.get("/map/").content.decode()
+
+    # T8
+    def test_panel_greets_by_username_above_the_four_buttons_in_order(self):
+        html = self.page()
+        greeting = ai_assistant.GREETING.format(username="alexk")
+        self.assertIn(f'search-ai-intro">{greeting}</li>', html)
+        labels = [label for _, label in ai_assistant.SUGGESTIONS]
+        self.assertEqual(labels, ["Find an Event", "Today's Events", "This Weekend's Events",
+                                  "What Are My Friends Doing?"])
+        rendered = re.findall(r'class="search-ai-suggestion" type="button" data-kind="(\w+)">([^<]+)<',
+                              html)
+        self.assertEqual([(kind, unescape(label)) for kind, label in rendered], ai_assistant.SUGGESTIONS)
+        self.assertLess(html.index(greeting), html.index('id="search-ai-suggest"'))
+
+    def test_greeting_without_a_username_says_there(self):
+        Profile.objects.filter(user=self.user).update(username="")
+        self.assertIn("Hi there! What would you like to do?", self.page())
+
+    def test_page_data_carries_every_fixed_text(self):
+        texts = panel_texts(self.page())
+        self.assertEqual(texts["greeting"], ai_assistant.greeting(self.user))
+        self.assertEqual(texts["reengage"], ai_assistant.REENGAGE)
+        self.assertEqual(texts["empty"], ai_assistant.EMPTY_LIST)
+        self.assertEqual(texts["empty_friends"], ai_assistant.EMPTY_FRIENDS)
+        self.assertEqual(texts["find_required"], ai_assistant.FIND_REQUIRED)
+        self.assertEqual(texts["limit"], ai_assistant.SUGGESTION_LIMIT)
+        self.assertEqual([s["kind"] for s in texts["suggestions"]], ai_assistant.SUGGESTION_KINDS)
+
+    def test_username_in_the_page_data_is_escaped(self):
+        # Usernames are restricted, but the JSON block must be safe regardless.
+        Profile.objects.filter(user=self.user).update(username="</script><b>")
+        html = self.page()
+        self.assertNotIn("</script><b>", html)
+        self.assertEqual(panel_texts(html)["greeting"], "Hi </script><b>! What would you like to do?")
+
+    # T9
+    @override_settings(**CONFIGURED)
+    def test_new_chat_shows_the_greeting_and_buttons_again(self):
+        with mock.patch("core.ai_search.llm.chat_json", return_value=model_output()):
+            self.client.post(URL, {"message": "jazz"})
+        self.assertIn(ai_search.HISTORY_SESSION_KEY, self.client.session)
+        self.assertEqual(self.client.post("/events/search/ai/reset/").json(), {"ok": True})
+        self.assertNotIn(ai_search.HISTORY_SESSION_KEY, self.client.session)
+        html = self.page()
+        self.assertIn(ai_assistant.greeting(self.user), html)
+        # Shown, not hidden: only the re-engagement line starts hidden.
+        self.assertIn('<div id="search-ai-suggest" class="search-ai-suggest">', html)
+        self.assertIn('search-ai-reengage" hidden>' + ai_assistant.REENGAGE + "</p>", html)
+
+    def test_chat_script_has_no_copies_of_the_texts_and_inserts_replies_as_text(self):
+        source = static_source("core/search.js")
+        for text in (ai_assistant.REENGAGE, ai_assistant.EMPTY_LIST, ai_assistant.EMPTY_FRIENDS,
+                     ai_assistant.FIND_REQUIRED, "can only help you find events"):
+            self.assertNotIn(text, source)
+        for _, label in ai_assistant.SUGGESTIONS:
+            self.assertNotIn(label, source)
+        self.assertIn('getElementById("search-ai-texts")', source.replace("byId(", "document.getElementById("))
+        # B8: the reply goes in with textContent; innerHTML only takes server-rendered
+        # popups and constant icons.
+        self.assertIn("text.textContent = entry.text;", source)
+        self.assertEqual(len(re.findall(r"\.innerHTML\s*=", source)), 2)
+
+
+@override_settings(**CONFIGURED)
+class FailureReengagesTests(TestCase):
+    """T10, B7: failures keep their error text; the page offers the buttons again."""
+
+    def setUp(self):
+        self.user = make_user("fail-user@yale.edu", "alexk")
+        self.client.force_login(self.user)
+        patcher = mock.patch("core.ai_search.llm.chat_json")
+        self.chat_json = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_502_503_and_429_keep_their_error_text(self):
+        from core.ai_search_views import UNAVAILABLE, UNREADABLE
+        from core.llm import LLMInvalidResponse, LLMUnavailable
+
+        self.chat_json.side_effect = LLMInvalidResponse("bad")
+        response = self.client.post(URL, {"message": "jazz"})
+        self.assertEqual((response.status_code, response.json()["error"]), (502, UNREADABLE))
+
+        self.chat_json.side_effect = LLMUnavailable("down")
+        response = self.client.post(URL, {"message": "jazz"})
+        self.assertEqual((response.status_code, response.json()["error"]), (503, UNAVAILABLE))
+
+        with override_settings(AI_SEARCH_DAILY_LIMIT=2):
+            response = self.client.post(URL, {"message": "jazz"})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("today's 2 AI searches", response.json()["error"])
+
+        with override_settings(OPENROUTER_API_KEY=""):
+            response = self.client.post(URL, {"message": "jazz"})
+        self.assertEqual((response.status_code, response.json()["error"]), (503, UNAVAILABLE))
+
+    def test_page_offers_the_prompt_and_buttons_for_failures(self):
+        html = self.client.get("/map/").content.decode()
+        texts = panel_texts(html)
+        self.assertEqual(texts["reengage"], ai_assistant.REENGAGE)
+        self.assertEqual(len(texts["suggestions"]), 4)
+        source = static_source("core/search.js")
+        self.assertIn('var failed = Boolean(last && last.role === "error");', source)
+        self.assertIn("aiReengage.hidden = !failed;", source)
+        self.assertIn('data.intent === "off_topic"', source)

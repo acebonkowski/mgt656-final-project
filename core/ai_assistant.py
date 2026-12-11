@@ -21,12 +21,13 @@ FIND_REQUIRED = "Pick a category or a date first."
 VIEW_ALL = "View All"
 USERNAME_FALLBACK = "there"
 
-# The four suggestion buttons, in this order: (kind, label).
+# The four suggestion buttons, in this order: (kind, label). Title Case like every
+# other button in the app (core/tests/test_ui_polish.py, TitleCaseTests).
 SUGGESTIONS = [
-    ("find", "Find an event"),
-    ("today", "Today's events"),
-    ("weekend", "This weekend's events"),
-    ("friends", "What are my friends doing?"),
+    ("find", "Find an Event"),
+    ("today", "Today's Events"),
+    ("weekend", "This Weekend's Events"),
+    ("friends", "What Are My Friends Doing?"),
 ]
 SUGGESTION_KINDS = [kind for kind, _ in SUGGESTIONS]
 
