@@ -7,11 +7,15 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
+from accounts.management.commands.seed import DEMO_EVENT_COUNT, DEMO_USERS
 from accounts.models import Profile
 from core.models import Event, ProfilePhoto, SavedSearch
 from core.photo_storage import StorageUnavailable
 
 User = get_user_model()
+# The two graders plus the AI chat's demo people and events (#172).
+USERS = 2 + len(DEMO_USERS)
+EVENTS = 2 + DEMO_EVENT_COUNT
 
 
 def run_seed():
@@ -45,8 +49,8 @@ class SeedCommandTests(TestCase):
     def test_running_twice_creates_no_duplicates_and_no_errors(self):
         run_seed()
         out, err = run_seed()
-        self.assertEqual(User.objects.count(), 2)
-        self.assertEqual(Profile.objects.count(), 2)
+        self.assertEqual(User.objects.count(), USERS)
+        self.assertEqual(Profile.objects.count(), USERS)
         self.assertIn("Updated admin grader", out)
         self.assertEqual(err, "")
 
@@ -55,10 +59,10 @@ class SeedCommandTests(TestCase):
         ProfilePhoto.objects.all().delete()  # PROTECT on the profile FK, as account deletion does
         User.objects.all().delete()
         run_seed()
-        self.assertEqual(User.objects.count(), 2)
-        self.assertEqual(Event.objects.filter(creator__isnull=False).count(), 2)
-        self.assertEqual(Event.objects.count(), 2)
-        self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), 2)
+        self.assertEqual(User.objects.count(), USERS)
+        self.assertEqual(Event.objects.filter(creator__isnull=False).count(), EVENTS)
+        self.assertEqual(Event.objects.count(), EVENTS)
+        self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
 
     def test_restores_grader_roles_if_changed(self):
         run_seed()
@@ -66,7 +70,7 @@ class SeedCommandTests(TestCase):
         Profile.objects.update(onboarding_complete=False)
         run_seed()
         self.assertTrue(User.objects.get(username=settings.GRADER_ADMIN_EMAIL).is_superuser)
-        self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), 2)
+        self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
 
     @override_settings(GRADER_FIXED_OTP="")
     def test_warns_when_fixed_code_is_missing(self):
@@ -102,7 +106,7 @@ class SeedGraderAccountsCompleteTests(TestCase):
     def test_running_again_adds_nothing_and_uploads_nothing(self):
         _, upload = run_seed_with_storage()
         upload.assert_not_called()
-        self.assertEqual(Event.objects.count(), 2)
+        self.assertEqual(Event.objects.count(), EVENTS)
         self.assertEqual(SavedSearch.objects.count(), 2)
         self.assertEqual(ProfilePhoto.objects.count(), 2)
 
@@ -128,7 +132,7 @@ class SeedGraderAccountsCompleteTests(TestCase):
             out, err = out.getvalue(), err.getvalue()
         self.assertIn("Seed complete.", out)
         self.assertIn("skipped the grader profile photo", err)
-        self.assertEqual(Event.objects.count(), 2)
+        self.assertEqual(Event.objects.count(), EVENTS)
         self.assertEqual(SavedSearch.objects.count(), 2)
         self.assertEqual(ProfilePhoto.objects.count(), 0)
 
@@ -141,7 +145,8 @@ class SeedGraderAccountsCompleteTests(TestCase):
         self.assertEqual(Profile.objects.get(user=other).username, "kyle")
 
     def test_events_get_the_bundled_cover_in_the_event_bucket(self):
-        for event in Event.objects.all():
+        # The graders' events; the demo events (#172) keep the default image.
+        for event in Event.objects.filter(creator__in=[self.kyle, self.demo]):
             self.assertRegex(event.image, r"^events/\d+/[0-9a-f]{32}\.jpg$")
             self.assertNotEqual(event.image_url, "/static/core/img/default-event.svg")
 
@@ -161,3 +166,75 @@ class SeedGraderAccountsCompleteTests(TestCase):
             call_command("seed", stdout=out, stderr=err)
         self.assertIn("skipped the grader event cover", err.getvalue())
         self.assertEqual(set(Event.objects.values_list("image", flat=True)), {"default"})
+
+
+@override_settings(GRADER_FIXED_OTP="135790")
+class SeedDemoDataTests(TestCase):
+    """#172: demo friends and "Demo:" events for the AI chat's suggestions."""
+
+    def setUp(self):
+        run_seed()
+        self.member = User.objects.get(username=settings.GRADER_MEMBER_EMAIL)
+
+    def demo_events(self):
+        return Event.objects.filter(source="seed", external_id__startswith="demo-")
+
+    def test_demo_people_have_profiles_but_cannot_log_in(self):
+        for email, username, _ in DEMO_USERS.values():
+            user = User.objects.get(username=email)
+            self.assertFalse(user.has_usable_password())
+            self.assertEqual(user.profile.username, username)
+            self.assertTrue(user.profile.onboarding_complete)
+
+    def test_member_is_friends_with_a_and_b_but_not_the_stranger(self):
+        from core.friends import are_friends
+
+        friend_a, friend_b, stranger = (User.objects.get(username=v[0]) for v in DEMO_USERS.values())
+        self.assertTrue(are_friends(self.member, friend_a))
+        self.assertTrue(are_friends(self.member, friend_b))
+        self.assertFalse(are_friends(self.member, stranger))
+
+    def test_every_demo_event_is_marked_and_upcoming(self):
+        from django.utils import timezone
+
+        self.assertEqual(self.demo_events().count(), DEMO_EVENT_COUNT)
+        for event in self.demo_events():
+            self.assertTrue(event.name.startswith("Demo: "), event.name)
+            self.assertGreater(event.end_at, timezone.now())
+
+    def test_suggestions_have_something_to_show_for_the_member(self):
+        from core import ai_assistant
+        from core.search import EventSearchForm
+
+        def search(when):
+            form = EventSearchForm({"when": when})
+            self.assertTrue(form.is_valid())
+            return [e.name for e in form.search(user=self.member)]
+
+        weekend = [name for name in search("weekend") if name.startswith("Demo: ")]
+        self.assertGreaterEqual(len(weekend), 7)  # 7, plus today's event on a weekend day
+        self.assertIn("Demo: Evening Trivia", search("today"))
+
+        friends = [e.name for e in ai_assistant.friends_events(self.member)]
+        self.assertEqual(friends, [
+            "Demo: Coffee with Friend A", "Demo: Friend B's Study Group", "Demo: Career Panel",
+            "Demo: Pickup Basketball", "Demo: Pizza Night", "Demo: Friend A's Book Club",
+        ])
+
+    def test_strangers_friends_only_party_stays_hidden_from_the_member(self):
+        from core.visibility import visible_events
+
+        party = self.demo_events().get(external_id="demo-stranger-party")
+        self.assertTrue(party.attendances.filter(user__username=DEMO_USERS["demo-friend-a"][0]).exists())
+        self.assertFalse(visible_events(Event.objects.filter(pk=party.pk), self.member).exists())
+
+    def test_running_again_adds_no_demo_users_events_or_friendships(self):
+        from core.models import EventAttendance, FriendRequest
+
+        before = (User.objects.count(), self.demo_events().count(), FriendRequest.objects.count(),
+                  EventAttendance.objects.count())
+        run_seed()
+        after = (User.objects.count(), self.demo_events().count(), FriendRequest.objects.count(),
+                 EventAttendance.objects.count())
+        self.assertEqual(before, after)
+        self.assertEqual(before[2], 3)
