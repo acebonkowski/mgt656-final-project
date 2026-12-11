@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import StringIO
 
 from unittest import mock
@@ -7,7 +8,9 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from accounts.management.commands.seed import DEMO_EVENT_COUNT, DEMO_USERS
+from accounts.management.commands.seed import (
+    DEMO_EVENT_COUNT, DEMO_USERS, REMOVED_DEMO_EMAILS, REMOVED_DEMO_EVENT_KEYS,
+)
 from accounts.models import Profile
 from core.models import Event, ProfilePhoto, SavedSearch
 from core.photo_storage import StorageUnavailable
@@ -71,6 +74,27 @@ class SeedCommandTests(TestCase):
         run_seed()
         self.assertTrue(User.objects.get(username=settings.GRADER_ADMIN_EMAIL).is_superuser)
         self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
+
+    def test_admin_grader_is_named_kyle_jensen_and_member_keeps_demo_name(self):
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_MEMBER_EMAIL).display_name,
+                         "Demo student")
+
+    def test_old_admin_default_name_is_replaced(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Demo administrator")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+
+    def test_a_name_the_admin_chose_is_kept(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Prof. Jensen")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Prof. Jensen")
 
     def test_rerunning_seed_keeps_a_logged_in_grader_logged_in(self):
         """#184: every app start runs the seed; it must not end grader sessions."""
@@ -210,13 +234,15 @@ class SeedDemoDataTests(TestCase):
             self.assertEqual(user.profile.username, username)
             self.assertTrue(user.profile.onboarding_complete)
 
-    def test_member_is_friends_with_a_and_b_but_not_the_stranger(self):
+    def test_member_has_no_demo_friends(self):
+        """#188: the demo friends A and B are gone; the stranger is not a friend."""
         from core.friends import are_friends
+        from core.models import FriendRequest
 
-        friend_a, friend_b, stranger = (User.objects.get(username=v[0]) for v in DEMO_USERS.values())
-        self.assertTrue(are_friends(self.member, friend_a))
-        self.assertTrue(are_friends(self.member, friend_b))
+        self.assertFalse(User.objects.filter(username__in=REMOVED_DEMO_EMAILS).exists())
+        stranger = User.objects.get(username=DEMO_USERS["demo-stranger"][0])
         self.assertFalse(are_friends(self.member, stranger))
+        self.assertFalse(FriendRequest.objects.exists())
 
     def test_every_demo_event_is_marked_and_upcoming(self):
         from django.utils import timezone
@@ -239,17 +265,12 @@ class SeedDemoDataTests(TestCase):
         self.assertGreaterEqual(len(weekend), 7)  # 7, plus today's event on a weekend day
         self.assertIn("Demo: Evening Trivia", search("today"))
 
-        friends = [e.name for e in ai_assistant.friends_events(self.member)]
-        self.assertEqual(friends, [
-            "Demo: Coffee with Friend A", "Demo: Friend B's Study Group", "Demo: Career Panel",
-            "Demo: Pickup Basketball", "Demo: Pizza Night", "Demo: Friend A's Book Club",
-        ])
+        self.assertEqual(list(ai_assistant.friends_events(self.member)), [])  # no demo friends (#188)
 
     def test_strangers_friends_only_party_stays_hidden_from_the_member(self):
         from core.visibility import visible_events
 
         party = self.demo_events().get(external_id="demo-stranger-party")
-        self.assertTrue(party.attendances.filter(user__username=DEMO_USERS["demo-friend-a"][0]).exists())
         self.assertFalse(visible_events(Event.objects.filter(pk=party.pk), self.member).exists())
 
     def test_running_again_adds_no_demo_users_events_or_friendships(self):
@@ -261,4 +282,36 @@ class SeedDemoDataTests(TestCase):
         after = (User.objects.count(), self.demo_events().count(), FriendRequest.objects.count(),
                  EventAttendance.objects.count())
         self.assertEqual(before, after)
-        self.assertEqual(before[2], 3)
+        self.assertEqual(before[2], 0)
+
+    def test_old_demo_friends_and_their_events_are_removed(self):
+        """#188: databases seeded before keep no trace of Demo Friend A and B."""
+        from django.utils import timezone
+
+        from core.models import EventAttendance, FriendRequest
+
+        now = timezone.now()
+        old = []
+        for email in REMOVED_DEMO_EMAILS:
+            user = User.objects.create(username=email, email=email)
+            Profile.objects.create(user=user, display_name=email)
+            FriendRequest.objects.create(sender=self.member, recipient=user,
+                                         status=FriendRequest.Status.ACCEPTED, last_sent_at=now)
+            old.append(user)
+        for hours, key in enumerate(REMOVED_DEMO_EVENT_KEYS, start=1):
+            start = now + timedelta(hours=hours)
+            Event.objects.create(
+                source="seed", external_id=key, name=f"Demo: {key}", creator=old[0],
+                category=Event.Category.values[0], start_at=start, end_at=start + timedelta(hours=1),
+                location="New Haven Green", latitude="41.308300", longitude="-72.927900")
+        party = self.demo_events().get(external_id="demo-stranger-party")
+        EventAttendance.objects.create(user=old[0], event=party, status=EventAttendance.Status.GOING)
+
+        out, _ = run_seed()
+
+        self.assertFalse(User.objects.filter(username__in=REMOVED_DEMO_EMAILS).exists())
+        self.assertFalse(Event.objects.filter(external_id__in=REMOVED_DEMO_EVENT_KEYS).exists())
+        self.assertFalse(FriendRequest.objects.exists())
+        self.assertFalse(party.attendances.exists())
+        self.assertEqual(self.demo_events().count(), DEMO_EVENT_COUNT)
+        self.assertIn("Removed the old demo friends", out)
