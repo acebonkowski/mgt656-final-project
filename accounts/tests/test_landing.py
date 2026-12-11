@@ -26,7 +26,7 @@ class LandingContentTests(TestCase):
 
     def test_login_form_stays_on_the_page(self):
         response = self.client.get("/login/")
-        self.assertContains(response, "<h1>Welcome.</h1>", html=True)
+        self.assertContains(response, "<h1>Welcome to Dan's Plans</h1>", html=True)
         self.assertContains(response, "Your Yale Email Address")
         self.assertContains(response, ">Send Code</button>")
 

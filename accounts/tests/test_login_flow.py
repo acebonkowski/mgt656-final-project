@@ -31,7 +31,7 @@ class WelcomeScreenTests(TestCase):
     def test_welcome_screen_content_and_mobile_ready(self):
         response = self.client.get("/login/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "<h1>Welcome.</h1>", html=True)
+        self.assertContains(response, "<h1>Welcome to Dan's Plans</h1>", html=True)
         self.assertContains(response, "Your Yale Email Address")
         # #79: no hint under the field and no environment line.
         self.assertNotContains(response, "Only yale.edu addresses are accepted.")

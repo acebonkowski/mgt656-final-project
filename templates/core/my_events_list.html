@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
-  <title>{{ title }} · Yale Events</title>
+  <title>{{ title }} · {{ app_name }}</title>
   <link rel="stylesheet" href="{% static 'core/theme.css' %}?v=glass-110">
   <link rel="stylesheet" href="{% static 'core/map.css' %}?v=ui-84">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/my_events.css' %}?v=my-events-37">
+  {% include "branding/favicon.html" %}
 </head>
 <body class="event-detail-page my-events-page">
 <header class="event-topbar my-events-topbar">

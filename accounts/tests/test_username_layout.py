@@ -51,7 +51,7 @@ class RowSpacingTests(TestCase):
         self.client.force_login(make_user("ari@yale.edu", "ari"))
         response = self.client.get(USERNAME_URL)
         for marker in ('class="username-page"', 'class="username-form"',
-                       'class="username-field"', "accounts/auth.css?v=username-128"):
+                       'class="username-field"', "accounts/auth.css?v=branding-162"):
             self.assertContains(response, marker)
 
 

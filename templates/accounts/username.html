@@ -1,5 +1,5 @@
 {% extends "accounts/base.html" %}
-{% block title %}{% if is_change %}Change Username{% else %}Choose a Username{% endif %} · Yale Events{% endblock %}
+{% block title %}{% if is_change %}Change Username{% else %}Choose a Username{% endif %} · {{ app_name }}{% endblock %}
 {% block content %}
   {# Back arrow at the top (#128), to Settings since #169; first-time choosers have nowhere to go back to. #}
   {% if is_change %}<a class="back" href="{% url 'settings' %}" aria-label="Back to Settings">&larr;</a>{% endif %}
