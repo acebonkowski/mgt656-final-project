@@ -24,14 +24,13 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from accounts import usernames
 from accounts.models import Profile
 from core import photo_storage
 from core.models import (
-    DEFAULT_EVENT_IMAGE, Event, EventAttendance, FriendRequest, ProfilePhoto, Program, SavedSearch,
+    DEFAULT_EVENT_IMAGE, Event, ProfilePhoto, Program, SavedSearch,
 )
 from core.saved_searches import save_search
 from core.search import quick_pick_dates
@@ -45,26 +44,24 @@ OLD_SEEDED_USERNAMES = ("demo.admin", "demo.student")  # from #95; replaced, any
 # Demo data for the AI chat (#172). Fake people at example.com; usernames use "_"
 # because Profile.username allows no "-" (accounts/usernames.py).
 NEW_YORK = ZoneInfo("America/New_York")
-FRIEND_A, FRIEND_B, STRANGER = "demo-friend-a", "demo-friend-b", "demo-stranger"
+STRANGER = "demo-stranger"
 DEMO_USERS = {  # key: (email, username, display name)
-    FRIEND_A: ("demo-friend-a@example.com", "demo_friend_a", "Demo Friend A"),
-    FRIEND_B: ("demo-friend-b@example.com", "demo_friend_b", "Demo Friend B"),
     STRANGER: ("demo-stranger@example.com", "demo_stranger", "Demo Stranger"),
 }
+# Demo friends A and B were removed (#188); the seed deletes them where they still exist.
+REMOVED_DEMO_EMAILS = ("demo-friend-a@example.com", "demo-friend-b@example.com")
+REMOVED_DEMO_EVENT_KEYS = ("demo-friends-1", "demo-friends-2", "demo-friends-6")
 WEEKEND_EVENTS = [
     "Demo: Jazz on the Green", "Demo: A Cappella Showcase", "Demo: Open Mic Night",
     "Demo: String Quartet", "Demo: Indie Band Night", "Demo: Choir Concert", "Demo: DJ Set at the Lot",
 ]
-# (key, name, host, friends going, minutes after 10:00, visibility)
-FRIEND_EVENTS = [
-    ("demo-friends-1", "Demo: Coffee with Friend A", FRIEND_A, (), 0, Event.Visibility.FRIENDS),
-    ("demo-friends-2", "Demo: Friend B's Study Group", FRIEND_B, (), 30, Event.Visibility.EVERYONE),
-    ("demo-friends-3", "Demo: Career Panel", STRANGER, (FRIEND_A,), 60, Event.Visibility.EVERYONE),
-    ("demo-friends-4", "Demo: Pickup Basketball", STRANGER, (FRIEND_B,), 90, Event.Visibility.EVERYONE),
-    ("demo-friends-5", "Demo: Pizza Night", STRANGER, (FRIEND_A, FRIEND_B), 120, Event.Visibility.EVERYONE),
-    ("demo-friends-6", "Demo: Friend A's Book Club", FRIEND_A, (), 150, Event.Visibility.EVERYONE),
+# (key, name, minutes after 10:00) on a weekday; keys kept from #172 so re-runs update them.
+WEEKDAY_EVENTS = [
+    ("demo-friends-3", "Demo: Career Panel", 60),
+    ("demo-friends-4", "Demo: Pickup Basketball", 90),
+    ("demo-friends-5", "Demo: Pizza Night", 120),
 ]
-DEMO_EVENT_COUNT = len(WEEKEND_EVENTS) + 1 + len(FRIEND_EVENTS) + 1  # + today + stranger's party
+DEMO_EVENT_COUNT = len(WEEKEND_EVENTS) + 1 + len(WEEKDAY_EVENTS) + 1  # + today + stranger's party
 
 
 class Command(BaseCommand):
@@ -204,10 +201,8 @@ class Command(BaseCommand):
 
     def _seed_demo(self, member):
         now = timezone.now()
+        self._remove_old_demo_friends()
         users = {key: self._seed_demo_user(*values) for key, values in DEMO_USERS.items()}
-        self._befriend(member, users[FRIEND_A], now)
-        self._befriend(member, users[FRIEND_B], now)
-        self._befriend(users[STRANGER], users[FRIEND_A], now)  # not the member's friend
 
         today = now.astimezone(NEW_YORK).date()
 
@@ -228,23 +223,20 @@ class Command(BaseCommand):
                          max(at(today, 23, 59), start + timedelta(minutes=30)),
                          category=Event.Category.SOCIAL_COMMUNITY)
 
-        # The friends' events, on a weekday at least two days ahead (not this weekend).
+        # A few events on a weekday at least two days ahead (not this weekend).
         day = today + timedelta(days=2)
         while day.weekday() >= 5:
             day += timedelta(days=1)
-        for key, name, host, going, minutes, visibility in FRIEND_EVENTS:
+        for key, name, minutes in WEEKDAY_EVENTS:
             start = at(day, 10) + timedelta(minutes=minutes)
-            event = self._demo_event(key, name, users[host], start, start + timedelta(hours=1),
-                                     category=Event.Category.SOCIAL_COMMUNITY, visibility=visibility)
-            for friend in going:
-                self._going(users[friend], event)
+            self._demo_event(key, name, users[STRANGER], start, start + timedelta(hours=1),
+                             category=Event.Category.SOCIAL_COMMUNITY)
 
-        # Friends-only event of a non-friend with friend A going: the member never sees it.
-        party = self._demo_event(
+        # Friends-only event of a non-friend: the member never sees it.
+        self._demo_event(
             "demo-stranger-party", "Demo: Demo Stranger's Friends-Only Party", users[STRANGER],
             at(day, 9), at(day, 11), category=Event.Category.SOCIAL_COMMUNITY,
             visibility=Event.Visibility.FRIENDS)
-        self._going(users[FRIEND_A], party)
         self.stdout.write(f"Seeded {len(DEMO_USERS)} demo users and {DEMO_EVENT_COUNT} demo events.")
 
     def _seed_demo_user(self, email, username, display_name):
@@ -264,17 +256,15 @@ class Command(BaseCommand):
         profile.save()
         return user
 
-    def _befriend(self, a, b, now):
-        """An accepted request between a and b, reusing the one that exists."""
-        request = FriendRequest.objects.filter(
-            Q(sender=a, recipient=b) | Q(sender=b, recipient=a)).first()
-        if request is None:
-            FriendRequest.objects.create(sender=a, recipient=b, status=FriendRequest.Status.ACCEPTED,
-                                         last_sent_at=now, responded_at=now)
-        elif request.status != FriendRequest.Status.ACCEPTED:
-            request.status = FriendRequest.Status.ACCEPTED
-            request.responded_at = now
-            request.save(update_fields=["status", "responded_at"])
+    def _remove_old_demo_friends(self):
+        """Delete Demo Friend A and B and the events they hosted (#188).
+
+        Their friend requests, attendances and invitations go with the accounts.
+        """
+        events, _ = Event.objects.filter(source="seed", external_id__in=REMOVED_DEMO_EVENT_KEYS).delete()
+        users, _ = get_user_model().objects.filter(username__in=REMOVED_DEMO_EMAILS).delete()
+        if events or users:
+            self.stdout.write("Removed the old demo friends A and B and their events.")
 
     def _demo_event(self, key, name, host, start, end, category, visibility=Event.Visibility.EVERYONE):
         """Created or moved to its new dates, found by a fixed key so re-runs never duplicate it."""
@@ -289,7 +279,3 @@ class Command(BaseCommand):
             ),
         )
         return event
-
-    def _going(self, user, event):
-        EventAttendance.objects.update_or_create(
-            user=user, event=event, defaults={"status": EventAttendance.Status.GOING})
