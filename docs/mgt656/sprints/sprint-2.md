@@ -31,7 +31,7 @@ The create-event form (#31) passed all of the agent's tests, but on staging no e
 ## Backlog changes for next sprint
 - **Carried over:** "Generate with AI" event images always return 502, because the image request goes to a text-only model ([#59](https://github.com/acebonkowski/mgt656-final-project/issues/59)).
 - **Still to verify:** We have not tested the AI search yet. Additionally, the aggregator's live setup (cron-job.org daily job) and the initial event import through Dec 31 to populate the app are still outstanding. 
-- **Added from PR follow-ups:**  Delete our own A/B test visits from production before the Sprint 4 run (from Sprint 1).
+- **Added from PR follow-ups:**  Delete our own A/B test visits from production (from Sprint 1). Later skipped: the instructor's bot run had already happened, so we kept the data ([#171](https://github.com/acebonkowski/mgt656-final-project/issues/171)).
 - **Spikes to turn into stories:** favorites [#38](https://github.com/acebonkowski/mgt656-final-project/issues/38), recurring saved searches [#37](https://github.com/acebonkowski/mgt656-final-project/issues/37), friends [#39](https://github.com/acebonkowski/mgt656-final-project/issues/39), privacy and visibility [#41](https://github.com/acebonkowski/mgt656-final-project/issues/41), AI safety and moderation [#40](https://github.com/acebonkowski/mgt656-final-project/issues/40).
 - **Process change:** #32, #35, #34 and #36 all depended on #31's Event model, so their PRs were stacked and merged in order. In Sprint 3 we land shared models first, so stories can be built in parallel.
 

@@ -35,7 +35,7 @@ APP_ENV = os.environ.get("APP_ENV", "local")
 
 # Public identity selected for #162. Email branding is configured separately.
 APP_NAME = os.environ.get("APP_NAME", "Dan's Plans").strip() or "Dan's Plans"
-APP_LOGO_STATIC_PATH = os.environ.get("APP_LOGO_STATIC_PATH", "accounts/branding/dans-plans-logo.png").strip()
+APP_LOGO_STATIC_PATH = os.environ.get("APP_LOGO_STATIC_PATH", "accounts/branding/dans-plans-logo.svg").strip()
 APP_FAVICON_STATIC_PATH = os.environ.get("APP_FAVICON_STATIC_PATH", "").strip() or APP_LOGO_STATIC_PATH
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
