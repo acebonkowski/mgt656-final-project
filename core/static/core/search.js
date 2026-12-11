@@ -1239,14 +1239,43 @@
     window.speechSynthesis.speak(utterance);
   }
 
+  // How long to wait for the browser's own end event after a tap on the mic
+  // before finishing anyway (#190: Safari often never sends it).
+  var STOP_TIMEOUT_MS = 1500;
+  var finishing = null;  // a recognizer stopped by a tap, waiting for its last words
+
+  function showListening(on) {
+    aiMic.classList.toggle("is-listening", on);
+    aiMic.setAttribute("aria-pressed", String(on));
+  }
+
+  // Cancel without sending (leaving voice mode), also one that is still finishing.
   function stopListening() {
-    if (recognizer) {
-      var current = recognizer;
-      recognizer = null;  // so its end event doesn't send anything
+    [recognizer, finishing].forEach(function (current) {
+      if (!current) return;
+      current.cancelled = true;  // so its end event doesn't send anything
+      window.clearTimeout(current.stopTimer);
       try { current.abort(); } catch (e) { /* already stopped */ }
-    }
-    aiMic.classList.remove("is-listening");
-    aiMic.setAttribute("aria-pressed", "false");
+    });
+    recognizer = null;
+    finishing = null;
+    showListening(false);
+  }
+
+  // A tap while listening (#190): stop at once in the UI, let the browser deliver
+  // its last words, and finish without it if its end event doesn't come.
+  function finishListening() {
+    var current = recognizer;
+    if (!current) return;
+    recognizer = null;
+    finishing = current;
+    showListening(false);
+    setVoiceStatus("Got it\u2026");
+    try { current.stop(); } catch (e) { /* already stopped */ }
+    current.stopTimer = window.setTimeout(function () {
+      try { current.abort(); } catch (e) { /* already stopped */ }
+      current.finish();
+    }, STOP_TIMEOUT_MS);
   }
 
   function stopVoice() {
@@ -1264,20 +1293,22 @@
     setInputMode("voice");
     stopSpeaking();
     var heard = "";
+    var interim = "";
     var current = new Recognition();
     current.lang = "en-US";
     current.interimResults = true;
     current.continuous = false;
     current.maxAlternatives = 1;
     current.onstart = function () {
-      aiMic.classList.add("is-listening");
-      aiMic.setAttribute("aria-pressed", "true");
+      if (recognizer !== current) return;  // already stopped or cancelled
+      showListening(true);
       setVoiceStatus("Listening\u2026 speak now. Tap the microphone to stop.");
       aiTranscript.textContent = "";
       aiTranscript.hidden = false;
     };
     current.onresult = function (event) {
-      var interim = "";
+      if (current.cancelled) return;
+      interim = "";
       heard = "";
       for (var i = 0; i < event.results.length; i++) {
         if (event.results[i].isFinal) heard += event.results[i][0].transcript;
@@ -1286,6 +1317,7 @@
       aiTranscript.textContent = (heard + interim).trim();
     };
     current.onerror = function (event) {
+      if (current.cancelled) return;
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         showAttachmentError("Microphone access is blocked. Allow it in your browser, or type instead.");
       } else if (event.error === "no-speech") {
@@ -1294,20 +1326,25 @@
         setVoiceStatus("Voice input stopped. Tap the microphone to try again.");
       }
     };
-    current.onend = function () {
-      if (recognizer !== current) return;  // stopped on purpose
-      recognizer = null;
-      aiMic.classList.remove("is-listening");
-      aiMic.setAttribute("aria-pressed", "false");
-      var text = heard.trim().slice(0, 300);
+    // Runs once, from the end event or the stop timeout. Sends the final words, or
+    // the last interim words when the browser never finalised them (#190).
+    current.finish = function () {
+      if (current.finished || current.cancelled) return;
+      current.finished = true;
+      window.clearTimeout(current.stopTimer);
+      if (recognizer === current) recognizer = null;
+      if (finishing === current) finishing = null;
+      if (!recognizer) showListening(false);  // a newer recording keeps its state
+      var text = (heard.trim() || interim.trim()).slice(0, 300);
       if (text) {
         setVoiceStatus("");
         aiTranscript.hidden = true;
         sendToAi(text);  // the transcript becomes a chat message
-      } else if (!aiVoiceStatus.textContent || /Listening/.test(aiVoiceStatus.textContent)) {
+      } else if (!aiVoiceStatus.textContent || /Listening|Got it/.test(aiVoiceStatus.textContent)) {
         setVoiceStatus("Tap the microphone and say what you're looking for.");
       }
     };
+    current.onend = current.finish;
     recognizer = current;
     try {
       current.start();
@@ -1319,7 +1356,7 @@
 
   aiMic.addEventListener("click", function () {
     if (recognizer) {
-      recognizer.stop();  // finish now; what was heard is sent
+      finishListening();  // what was heard is sent
       return;
     }
     startListening();

@@ -411,6 +411,30 @@ class AiVoiceTests(TestCase):
         self.assertIn("aiTranscript.textContent = (heard + interim).trim();", self.source)
         self.assertIn("sendToAi(text);  // the transcript becomes a chat message", self.source)
 
+    def test_a_tap_stops_listening_at_once_and_finishes_without_the_end_event(self):
+        """#190: the mic stopped only when the browser sent `end`, which Safari often doesn't."""
+        click = self.source.split('aiMic.addEventListener("click", function () {', 1)[1].split("});", 1)[0]
+        self.assertIn("finishListening();", click)
+        self.assertNotIn("recognizer.stop();", click)
+        finish = self.source.split("function finishListening() {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("showListening(false);", finish)  # the UI stops right away
+        self.assertIn("current.stop();", finish)
+        self.assertIn("STOP_TIMEOUT_MS", finish)        # and finishes by itself
+        self.assertIn("current.abort();", finish)
+        self.assertIn("current.finish();", finish)
+
+    def test_unfinalised_words_are_still_sent_once(self):
+        """#190: words shown only as interim text were dropped when listening ended."""
+        finish = self.source.split("current.finish = function () {", 1)[1].split("\n    };\n", 1)[0]
+        self.assertIn("(heard.trim() || interim.trim()).slice(0, 300)", finish)
+        self.assertIn("if (current.finished || current.cancelled) return;", finish)
+        self.assertIn("current.onend = current.finish;", self.source)
+
+    def test_leaving_voice_mode_cancels_without_sending(self):
+        stop = self.source.split("function stopListening() {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("[recognizer, finishing]", stop)  # also one still finishing after a tap
+        self.assertIn("current.cancelled = true;", stop)
+
     def test_replies_are_spoken_only_in_voice_mode_and_when_not_muted(self):
         speak = self.source.split("function speak(text) {", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn('if (aiInputMode !== "voice" || muted || !text || !window.speechSynthesis) return;', speak)
