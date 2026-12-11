@@ -240,7 +240,7 @@ class SeedUsernameTests(TestCase):
         self.assertEqual(self.run_seed(), "")
         self.assertEqual(
             sorted(Profile.objects.values_list("username", flat=True)),
-            ["demo", "kyle"],
+            ["demo", "demo_friend_a", "demo_friend_b", "demo_stranger", "kyle"],  # + demo friends (#172)
         )
 
     def test_a_changed_grader_username_is_kept(self):

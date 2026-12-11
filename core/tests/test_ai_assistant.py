@@ -19,7 +19,8 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from core import ai_assistant, ai_search
-from core.models import AIUsage, Event
+from core.friends import friends_of, upcoming_events_of
+from core.models import AIUsage, Event, EventAttendance, FriendRequest, Program, School
 from core.tests.test_ai_search import CONFIGURED, NO_FILTERS, make_event, model_output
 from core.tests.test_search_panel import static_source
 
@@ -374,7 +375,8 @@ class SuggestEndpointTests(FrozenNowMixin, TestCase):
     # T13 and T10 (the buttons work when the AI is off)
     def test_no_model_call_and_no_usage_row(self):
         event_at("Lunch Concert", at(9, 13))
-        for kind, data in (("today", {}), ("weekend", {}), ("find", {"category": "music_performance"})):
+        for kind, data in (("today", {}), ("weekend", {}), ("find", {"category": "music_performance"}),
+                           ("friends", {})):
             with self.subTest(kind=kind):
                 self.assertEqual(self.suggest(kind, **data).status_code, 200)
         with override_settings(OPENROUTER_API_KEY="", OPENROUTER_MODEL=""):
@@ -463,3 +465,158 @@ class SuggestEndpointTests(FrozenNowMixin, TestCase):
         self.assertIn("viewAll.addEventListener(\"click\", function () { editInFilters(entry.filters); });",
                       source)
         self.assertIn("if (entry.view_all) {", source)
+
+
+class FriendsListTests(FrozenNowMixin, TestCase):
+    """B4, D6: "What are my friends doing?"."""
+
+    def setUp(self):
+        super().setUp()
+        school = School.objects.create(name="School of Management")
+        self.mba = Program.objects.create(school=school, name="MBA")
+        self.law = Program.objects.create(school=School.objects.create(name="Law School"), name="JD")
+        self.viewer = make_user("viewer@yale.edu", "viewer")
+        self.friend_a = make_user("friend-a@yale.edu", "friend_a")
+        self.friend_b = make_user("friend-b@yale.edu", "friend_b")
+        self.stranger = make_user("stranger@yale.edu", "stranger")
+        Profile.objects.filter(user__in=[self.viewer, self.friend_a, self.friend_b]).update(program=self.mba)
+        Profile.objects.filter(user=self.stranger).update(program=self.law)
+        self.befriend(self.viewer, self.friend_a)
+        self.befriend(self.friend_b, self.viewer)  # either direction counts
+        self.befriend(self.stranger, self.friend_a)
+        self.client.force_login(self.viewer)
+
+    def befriend(self, sender, recipient):
+        FriendRequest.objects.create(sender=sender, recipient=recipient, last_sent_at=NOW,
+                                     status=FriendRequest.Status.ACCEPTED)
+
+    def going(self, user, event, status=EventAttendance.Status.GOING):
+        EventAttendance.objects.create(user=user, event=event, status=status)
+
+    def friends(self):
+        response = self.client.post(SUGGEST_URL, {"kind": "friends"})
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def names(self):
+        return [e["name"] for e in self.friends()["events"]]
+
+    def union_of_profiles(self):
+        """The friends' profile lists (#97), merged: what the list must equal."""
+        events = set()
+        for friend in friends_of(self.viewer):
+            events |= set(upcoming_events_of(friend, self.viewer, now=NOW))
+        return sorted(events, key=lambda e: (e.start_at, e.pk))
+
+    # T20
+    def test_events_a_friend_hosts_or_is_going_to(self):
+        event_at("Hosted by A", at(10, 12), creator=self.friend_a)
+        self.going(self.friend_b, event_at("B Going", at(10, 13)))
+        event_at("Nobody's Friend", at(10, 14))
+        self.assertEqual(self.names(), ["Hosted by A", "B Going"])
+        data = self.friends()
+        self.assertEqual((data["filters"], data["view_all"], data["reply"]), ({}, False, ""))
+
+    # T21
+    def test_maybe_and_not_going_are_left_out(self):
+        self.going(self.friend_a, event_at("A Maybe", at(10, 12)), EventAttendance.Status.MAYBE)
+        self.going(self.friend_b, event_at("B Not Going", at(10, 13)), EventAttendance.Status.NOT_GOING)
+        self.going(self.friend_a, event_at("A Going", at(10, 14)))
+        self.assertEqual(self.names(), ["A Going"])
+
+    def test_ended_events_and_the_viewers_not_going_are_left_out(self):
+        event_at("Ended", at(9, 8), hours=1, creator=self.friend_a)
+        skipped = event_at("Viewer Not Going", at(10, 12), creator=self.friend_a)
+        self.going(self.viewer, skipped, EventAttendance.Status.NOT_GOING)
+        event_at("Upcoming", at(10, 13), creator=self.friend_a)
+        self.assertEqual(self.names(), ["Upcoming"])
+
+    # T22
+    def test_events_the_viewer_may_not_see_never_appear(self):
+        hidden = event_at("Stranger's Friends Party", at(10, 12), creator=self.stranger,
+                          visibility=Event.Visibility.FRIENDS)
+        self.going(self.friend_a, hidden)
+        law_only = event_at("Law School Mixer", at(10, 13), creator=self.stranger,
+                            visibility=Event.Visibility.SCHOOL)
+        self.going(self.friend_b, law_only)
+        jd_only = event_at("JD Program Night", at(10, 14), creator=self.stranger,
+                           visibility=Event.Visibility.PROGRAM)
+        self.going(self.friend_a, jd_only)
+        mine = event_at("A's Friends Dinner", at(10, 15), creator=self.friend_a,
+                        visibility=Event.Visibility.FRIENDS)
+        som = event_at("SOM Social", at(10, 16), creator=self.friend_b, visibility=Event.Visibility.SCHOOL)
+        self.assertEqual(self.names(), [mine.name, som.name])
+        # The same events stay hidden in search too.
+        search = self.client.get("/events/search/").json()
+        self.assertNotIn(hidden.name, [e["name"] for e in search["events"]])
+
+    def test_a_friend_who_hides_their_attendance_is_left_out(self):
+        Profile.objects.filter(user=self.friend_b).update(
+            attendance_visibility=Profile.AttendanceVisibility.PROGRAM, program=self.law)
+        self.going(self.friend_b, event_at("B Going", at(10, 12)))
+        event_at("B Hosts", at(10, 13), creator=self.friend_b)
+        self.assertEqual(self.names(), [])
+        self.assertEqual(self.union_of_profiles(), [])
+
+    # T23
+    def test_merged_across_friends_by_earliest_start_and_listed_once(self):
+        event_at("A at Noon", at(10, 12), creator=self.friend_a)
+        event_at("B at Ten", at(10, 10), creator=self.friend_b)
+        event_at("A at Eleven", at(10, 11), creator=self.friend_a)
+        shared = event_at("Both Going", at(10, 13))
+        self.going(self.friend_a, shared)
+        self.going(self.friend_b, shared)
+        self.assertEqual(self.names(), ["B at Ten", "A at Eleven", "A at Noon", "Both Going"])
+        both = self.friends()["events"][3]
+        self.assertEqual(both["friends_going"], 2)
+
+    # T24
+    def test_eight_events_list_exactly_five_without_view_all(self):
+        for hour in range(10, 18):
+            friend = self.friend_a if hour % 2 else self.friend_b
+            event_at(f"Event {hour}", at(10, hour), creator=friend)
+        data = self.friends()
+        self.assertEqual([e["name"] for e in data["events"]], [f"Event {h}" for h in range(10, 15)])
+        self.assertEqual((data["count"], data["total"], data["view_all"]), (5, 8, False))
+
+    # T25
+    def test_no_friends_or_no_events_says_so(self):
+        self.assertEqual(self.friends()["reply"], ai_assistant.EMPTY_FRIENDS)
+        FriendRequest.objects.all().delete()
+        event_at("Hosted by A", at(10, 12), creator=self.friend_a)
+        data = self.friends()
+        self.assertEqual((data["reply"], data["events"], data["view_all"]),
+                         (ai_assistant.EMPTY_FRIENDS, [], False))
+
+    def test_equals_the_union_of_the_friends_profile_lists(self):
+        self.going(self.viewer, event_at("Viewer Only", at(10, 9)))
+        event_at("A Hosts", at(10, 15), creator=self.friend_a)
+        event_at("B Hosts, Friends Only", at(10, 10), creator=self.friend_b,
+                 visibility=Event.Visibility.FRIENDS)
+        shared = event_at("Shared", at(10, 11))
+        self.going(self.friend_a, shared)
+        self.going(self.friend_b, shared)
+        self.going(self.friend_a, event_at("Stranger Hidden", at(10, 12), creator=self.stranger,
+                                           visibility=Event.Visibility.FRIENDS))
+        self.going(self.friend_b, event_at("B Maybe", at(10, 13)), EventAttendance.Status.MAYBE)
+        for hour in (16, 17, 18):
+            self.going(self.friend_b, event_at(f"B Going {hour}", at(10, hour)))
+        expected = self.union_of_profiles()
+        self.assertEqual(len(expected), 6)
+        self.assertEqual([e.pk for e in ai_assistant.friends_events(self.viewer, now=NOW)],
+                         [e.pk for e in expected])
+        data = self.friends()
+        self.assertEqual([e["id"] for e in data["events"]], [e.pk for e in expected[:5]])
+        self.assertEqual(data["total"], 6)
+
+    def test_one_query_for_the_list(self):
+        for hour in range(10, 14):
+            event_at(f"Event {hour}", at(10, hour), creator=self.friend_a)
+        with self.assertNumQueries(1):
+            list(ai_assistant.friends_events(self.viewer, now=NOW))
+
+    def test_anonymous_is_sent_to_login(self):
+        self.client.logout()
+        response = self.client.post(SUGGEST_URL, {"kind": "friends"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response["Location"])

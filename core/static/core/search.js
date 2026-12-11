@@ -894,7 +894,8 @@
 
   function countLabel(entry) {
     if (entry.count === 0) return "No events found";
-    if (entry.total > entry.count) return "Showing " + entry.count + " of " + entry.total + " events";
+    // Only lists with View All mention the rest; the friends' list never does (#172).
+    if (entry.view_all) return "Showing " + entry.count + " of " + entry.total + " events";
     return entry.count === 1 ? "1 event" : entry.count + " events";
   }
 

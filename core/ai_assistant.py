@@ -7,7 +7,14 @@ what the student sees. The page gets every text from client_texts(); the
 JavaScript holds no copies, and the tests import these constants.
 """
 
+from django.db.models import Exists, OuterRef, Q
+from django.utils import timezone
+
 from accounts.models import Profile
+from core.attendance import exclude_not_going
+from core.friends import attendance_visible_q, friends_of, with_friends_going
+from core.models import Event, EventAttendance
+from core.visibility import visible_events
 
 GREETING = "Hi {username}! What would you like to do?"
 REFUSAL = (
@@ -94,3 +101,23 @@ def suggestion_filters(kind, post):
         if value:
             data[field] = value
     return data or None
+
+
+def friends_events(viewer, now=None):
+    """
+    "What are my friends doing?" (#172): events that have not ended which a
+    friend hosts or answered Going, merged across all friends, earliest first,
+    each event once. The same set as the union of friends.upcoming_events_of()
+    over the viewer's friends (attendance visibility #83, event visibility #41),
+    in one query; events the viewer marked "Not going" are hidden as in search (#84).
+    """
+    now = now or timezone.now()
+    friends = friends_of(viewer).filter(attendance_visible_q(viewer))
+    going = EventAttendance.objects.filter(
+        event=OuterRef("pk"), user__in=friends, status=EventAttendance.Status.GOING)
+    events = (
+        visible_events(Event.objects.filter(end_at__gt=now), viewer)
+        .filter(Q(creator__in=friends) | Exists(going))
+    )
+    events = exclude_not_going(events, viewer)
+    return with_friends_going(events, viewer).order_by("start_at", "pk")

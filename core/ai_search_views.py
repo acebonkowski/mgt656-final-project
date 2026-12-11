@@ -118,6 +118,19 @@ def ai_suggest_view(request):
     kind = request.POST.get("kind", "")
     if kind not in ai_assistant.SUGGESTION_KINDS:
         return error("Choose one of the suggestions.", 400)
+    if kind == "friends":
+        # Not a search: no filters, and no "View all" (there is no list to open).
+        events, total = ai_assistant.capped(ai_assistant.friends_events(request.user))
+        events = events_json(events, request.user)
+        return JsonResponse({
+            "kind": kind,
+            "reply": "" if events else ai_assistant.EMPTY_FRIENDS,
+            "filters": {},
+            "count": len(events),
+            "total": total,
+            "events": events,
+            "view_all": False,
+        })
 
     filters = ai_assistant.suggestion_filters(kind, request.POST)
     if filters is None:
