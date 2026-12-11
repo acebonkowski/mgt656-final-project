@@ -1,0 +1,73 @@
+"""
+AI assistant (#172): the fixed texts of the Ask AI chat, in one place.
+
+The greeting, the refusal and the re-engagement prompt are built here on the
+server, never by the model, so an off-topic or injected request can't change
+what the student sees. The page gets every text from client_texts(); the
+JavaScript holds no copies, and the tests import these constants.
+"""
+
+from accounts.models import Profile
+
+GREETING = "Hi {username}! What would you like to do?"
+REFUSAL = (
+    "Sorry {username}, I can only help you find events in New Haven. "
+    "What would you like to do instead?"
+)
+REENGAGE = "What would you like to do instead?"
+EMPTY_LIST = "No events match."
+EMPTY_FRIENDS = "None of your friends have upcoming events yet."
+FIND_REQUIRED = "Pick a category or a date first."
+VIEW_ALL = "View All"
+USERNAME_FALLBACK = "there"
+
+# The four suggestion buttons, in this order: (kind, label).
+SUGGESTIONS = [
+    ("find", "Find an event"),
+    ("today", "Today's events"),
+    ("weekend", "This weekend's events"),
+    ("friends", "What are my friends doing?"),
+]
+SUGGESTION_KINDS = [kind for kind, _ in SUGGESTIONS]
+
+# Most events one answer lists; "View all" opens the rest in the filters.
+SUGGESTION_LIMIT = 5
+
+
+def display_username(user):
+    """The user's Profile.username, or "there" when it is blank or missing."""
+    if user is None or not user.is_authenticated:
+        return USERNAME_FALLBACK
+    try:
+        username = user.profile.username
+    except Profile.DoesNotExist:
+        username = ""
+    return username or USERNAME_FALLBACK
+
+
+def greeting(user):
+    return GREETING.format(username=display_username(user))
+
+
+def refusal(user):
+    return REFUSAL.format(username=display_username(user))
+
+
+def client_texts(user):
+    """Everything the chat needs to say without the model, for the page's JSON block."""
+    return {
+        "greeting": greeting(user),
+        "reengage": REENGAGE,
+        "empty": EMPTY_LIST,
+        "empty_friends": EMPTY_FRIENDS,
+        "find_required": FIND_REQUIRED,
+        "view_all": VIEW_ALL,
+        "limit": SUGGESTION_LIMIT,
+        "suggestions": [{"kind": kind, "label": label} for kind, label in SUGGESTIONS],
+    }
+
+
+def capped(events, limit=SUGGESTION_LIMIT):
+    """(first `limit` events as a list, number of all matches) for a queryset."""
+    total = events.count()
+    return list(events[:limit]), total

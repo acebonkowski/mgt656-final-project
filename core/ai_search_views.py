@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from core import ai_limits, ai_search, llm
+from core import ai_assistant, ai_limits, ai_search, llm
 from core.models import AIUsage
 from core.photo_storage import StorageUnavailable
 from core.photo_validation import validate_event_photo
@@ -33,7 +33,7 @@ def error(message, status, **extra):
 @never_cache
 @require_POST
 def ai_search_view(request):
-    """POST message=... [image=<file>] -> {reply, filters, notes, count, events}.
+    """POST message=... [image=<file>] -> {intent, reply, filters, notes, count, events}.
 
     The image (a poster, for example) is read in memory by the upload handler,
     validated and converted, sent to the model and never stored.
@@ -75,10 +75,23 @@ def ai_search_view(request):
     except llm.LLMUnavailable:
         return error(UNAVAILABLE, 503)
 
+    if result["intent"] == ai_search.INTENT_OFF_TOPIC:
+        # A fixed refusal built here, never the model's text (#172). Nothing is
+        # searched and the turn stays out of the history, so it can't steer later turns.
+        return JsonResponse({
+            "intent": ai_search.INTENT_OFF_TOPIC,
+            "reply": ai_assistant.refusal(request.user),
+            "filters": {},
+            "notes": [],
+            "count": 0,
+            "events": [],
+        })
+
     history = (history + result["history"])[-ai_search.MAX_HISTORY_MESSAGES:]
     request.session[ai_search.HISTORY_SESSION_KEY] = history
     events = events_json(result["events"], request.user)
     return JsonResponse({
+        "intent": ai_search.INTENT_SEARCH,
         "reply": result["reply"],
         "filters": result["filters"],
         "notes": result["notes"],
