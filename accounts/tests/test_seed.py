@@ -72,6 +72,30 @@ class SeedCommandTests(TestCase):
         self.assertTrue(User.objects.get(username=settings.GRADER_ADMIN_EMAIL).is_superuser)
         self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
 
+    def test_rerunning_seed_keeps_a_logged_in_grader_logged_in(self):
+        """#184: every app start runs the seed; it must not end grader sessions."""
+        run_seed()
+        self.client.post("/login/", {"email": settings.GRADER_MEMBER_EMAIL})
+        self.client.post("/login/code/", {"code": "135790"})
+        self.assertEqual(self.client.get("/map/").status_code, 200)
+        run_seed()
+        self.assertEqual(self.client.get("/map/").status_code, 200)
+
+    def test_rerunning_seed_keeps_the_existing_unusable_password_hash(self):
+        run_seed()
+        before = dict(User.objects.values_list("username", "password"))
+        run_seed()
+        self.assertEqual(dict(User.objects.values_list("username", "password")), before)
+
+    def test_a_usable_grader_password_is_made_unusable(self):
+        run_seed()
+        member = User.objects.get(username=settings.GRADER_MEMBER_EMAIL)
+        member.set_password("not-allowed-here")
+        member.save()
+        run_seed()
+        member.refresh_from_db()
+        self.assertFalse(member.has_usable_password())
+
     @override_settings(GRADER_FIXED_OTP="")
     def test_warns_when_fixed_code_is_missing(self):
         _, err = run_seed()
