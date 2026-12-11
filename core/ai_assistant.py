@@ -72,3 +72,25 @@ def capped(events, limit=SUGGESTION_LIMIT):
     """(first `limit` events as a list, number of all matches) for a queryset."""
     total = events.count()
     return list(events[:limit]), total
+
+
+# "Find an event" (#172): at least one of these must be set.
+FIND_FIELDS = ("category", "date_from", "date_to", "time_from", "time_to")
+
+
+def suggestion_filters(kind, post):
+    """
+    Search filters (query-parameter shape) for a suggestion button, from fixed
+    rules, never the model. None when "Find an event" has no filter at all.
+    """
+    if kind in ("today", "weekend"):
+        return {"when": kind}
+    data = {}
+    categories = [value for value in post.getlist("category") if value]
+    if categories:
+        data["category"] = categories
+    for field in FIND_FIELDS[1:]:
+        value = (post.get(field) or "").strip()
+        if value:
+            data[field] = value
+    return data or None

@@ -719,6 +719,15 @@
   var assistant = JSON.parse(byId("search-ai-texts").textContent);
   var aiSuggest = byId("search-ai-suggest");
   var aiReengage = byId("search-ai-reengage");
+  var aiSuggestUrl = panel.dataset.aiSuggestUrl;
+  var aiFind = byId("search-ai-find");
+  var aiFindCategory = byId("search-ai-find-category");
+  var aiFindDateFrom = byId("search-ai-find-date-from");
+  var aiFindDateTo = byId("search-ai-find-date-to");
+  var aiFindTimeFrom = byId("search-ai-find-time-from");
+  var aiFindTimeTo = byId("search-ai-find-time-to");
+  var aiFindError = byId("search-ai-find-error");
+  var aiFindSubmit = byId("search-ai-find-submit");
 
   function csrfToken() {
     var input = aiForm.querySelector('input[name="csrfmiddlewaretoken"]');
@@ -853,21 +862,40 @@
       });
       item.appendChild(list);
     }
+    // A suggestion with no events says so in its reply (from the server); no footer.
+    if (entry.kind && !entry.count) return item;
     var footer = document.createElement("div");
     footer.className = "search-ai-footer";
     var count = document.createElement("span");
-    count.textContent = entry.count === 0 ? "No events found"
-      : (entry.count === 1 ? "1 event" : entry.count + " events");
+    count.textContent = countLabel(entry);
     footer.appendChild(count);
-    var edit = document.createElement("button");
-    edit.type = "button";
-    edit.textContent = "Edit in Filters";
-    edit.addEventListener("click", function () { editInFilters(entry.filters); });
-    footer.appendChild(edit);
+    // At most five events are listed (#172); View All opens the filters with
+    // exactly this search, which lists every match.
+    if (entry.view_all) {
+      var viewAll = document.createElement("button");
+      viewAll.type = "button";
+      viewAll.className = "search-tertiary";
+      viewAll.textContent = assistant.view_all;
+      viewAll.addEventListener("click", function () { editInFilters(entry.filters); });
+      footer.appendChild(viewAll);
+    }
+    if (!entry.kind) {  // the AI's answers; suggestions have View All instead
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "Edit in Filters";
+      edit.addEventListener("click", function () { editInFilters(entry.filters); });
+      footer.appendChild(edit);
+    }
     item.appendChild(footer);
-    var recurring = labels.length ? recurringBox(entry) : null;
+    var recurring = labels.length && !entry.kind ? recurringBox(entry) : null;
     if (recurring) item.appendChild(recurring);
     return item;
+  }
+
+  function countLabel(entry) {
+    if (entry.count === 0) return "No events found";
+    if (entry.total > entry.count) return "Showing " + entry.count + " of " + entry.total + " events";
+    return entry.count === 1 ? "1 event" : entry.count + " events";
   }
 
   function renderChat() {
@@ -886,7 +914,114 @@
     var refused = Boolean(last && last.kind === "refusal");
     aiSuggest.hidden = Boolean(last) && !failed && !refused;
     aiReengage.hidden = !failed;
+    // "Find an event" was the last choice: its form waits for the filters.
+    aiFind.hidden = !(last && last.role === "user" && last.suggestion === "find");
   }
+
+  // --- Suggestions (#172): fixed searches on the server, never the AI ------------
+
+  function showFindError(message) {
+    aiFindError.textContent = message || "";
+    aiFindError.hidden = !message;
+  }
+
+  function clearFindForm() {
+    aiFindCategory.value = "";
+    aiFindDateFrom.value = "";
+    aiFindDateTo.value = "";
+    window.Time12.write(aiFindTimeFrom, "");
+    window.Time12.write(aiFindTimeTo, "");
+    showFindError("");
+  }
+
+  // The button's label goes into the transcript like a message.
+  function chooseSuggestion(button) {
+    if (aiBusy) return;
+    var kind = button.dataset.kind;
+    chat.push({ role: "user", text: button.textContent.trim(), suggestion: kind });
+    saveChat();
+    renderChat();
+    if (kind === "find") {
+      clearFindForm();
+      aiFindCategory.focus();
+    } else {
+      requestSuggestion(kind, new FormData());
+    }
+    scrollChatToEnd();
+  }
+
+  function requestSuggestion(kind, body) {
+    body.append("kind", kind);
+    setAiBusy(true);
+    aiFindSubmit.disabled = true;
+    fetch(aiSuggestUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-CSRFToken": csrfToken() },
+      body: body,
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        return { ok: response.ok, status: response.status, payload: payload };
+      });
+    }).then(function (result) {
+      var data = result.payload;
+      if (!result.ok) {
+        // Wrong or missing filters stay in the form so the user can fix them.
+        if (kind === "find" && result.status === 400) {
+          showFindError(data.error || assistant.find_required);
+          return;
+        }
+        chat.push({ role: "error", text: data.error || "That didn't work. Try again." });
+        return;
+      }
+      chat.push({ role: "ai", kind: kind, text: data.reply, notes: [], filters: data.filters || {},
+        count: data.count, total: data.total, view_all: data.view_all });
+      aiEvents = data.events || [];
+      showAiResults();
+    }).catch(function () {
+      chat.push({ role: "error", text: "Couldn't reach the server. Check your connection and try again." });
+    }).then(function () {
+      setAiBusy(false);
+      aiFindSubmit.disabled = false;
+      saveChat();
+      renderChat();
+      scrollChatToEnd();
+    });
+  }
+
+  aiSuggest.addEventListener("click", function (event) {
+    var button = event.target.closest(".search-ai-suggestion");
+    if (button) chooseSuggestion(button);
+  });
+
+  // At least one of category, date and start time (the server checks it too).
+  aiFind.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (aiBusy) return;
+    var timeFromValue = window.Time12.read(aiFindTimeFrom);
+    var timeToValue = window.Time12.read(aiFindTimeTo);
+    if (timeFromValue === null || timeToValue === null) {
+      showFindError("Enter start times like 8:30, from 1 to 12, with AM or PM.");
+      return;
+    }
+    var values = {
+      category: aiFindCategory.value,
+      date_from: aiFindDateFrom.value,
+      date_to: aiFindDateTo.value,
+      time_from: timeFromValue,
+      time_to: timeToValue,
+    };
+    var body = new FormData();
+    Object.keys(values).forEach(function (key) {
+      if (values[key]) body.append(key, values[key]);
+    });
+    if (!Array.from(body.keys()).length) {
+      showFindError(assistant.find_required);
+      return;
+    }
+    showFindError("");
+    requestSuggestion("find", body);
+  });
 
   function scrollChatToEnd() {
     var last = aiLog.lastElementChild;
@@ -998,7 +1133,7 @@
         return;
       }
       chat.push({ role: "ai", text: data.reply, notes: data.notes || [],
-        filters: data.filters || {}, count: data.count });
+        filters: data.filters || {}, count: data.count, total: data.total, view_all: data.view_all });
       aiEvents = data.events || [];
       showAiResults();
     }).catch(function () {
@@ -1038,6 +1173,7 @@
     chat = [];
     aiEvents = [];
     stopVoice();
+    clearFindForm();
     clearAttachment();
     showAttachmentError("");
     saveChat();
@@ -1204,12 +1340,25 @@
   // Restore the transcript and fetch fresh results for its latest filters.
   loadChat();
   renderChat();
-  if (lastFilters()) {
-    fetch(searchUrl + "?" + filtersToParams(lastFilters()).toString(), {
-      credentials: "same-origin", headers: { "Accept": "application/json" },
-    }).then(function (response) { return response.ok ? response.json() : { events: [] }; })
+  var restored = lastAnswer();
+  if (restored) {
+    var refresh;
+    if (restored.kind === "friends") {  // not a search: ask the server again
+      var friendsBody = new FormData();
+      friendsBody.append("kind", "friends");
+      refresh = fetch(aiSuggestUrl, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Accept": "application/json", "X-CSRFToken": csrfToken() }, body: friendsBody,
+      });
+    } else {
+      refresh = fetch(searchUrl + "?" + filtersToParams(restored.filters).toString(), {
+        credentials: "same-origin", headers: { "Accept": "application/json" },
+      });
+    }
+    refresh.then(function (response) { return response.ok ? response.json() : { events: [] }; })
       .then(function (payload) {
-        aiEvents = payload.events || [];
+        // The same first five as the answer showed (#172).
+        aiEvents = (payload.events || []).slice(0, assistant.limit);
         showAiResults();
       }).catch(function () { /* the cards stay empty; the next message refreshes them */ });
   }

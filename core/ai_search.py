@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.utils import timezone
 
-from core import geocoding, llm
+from core import ai_assistant, geocoding, llm
 from core.models import Event
 from core.search import RADIUS_CHOICES, WHEN_CHOICES, EventSearchForm
 
@@ -183,7 +183,8 @@ def search(message, history, now=None, geocode=None, image=None, user=None):
     converted in memory; it is sent to the model and never stored.
     Returns {"intent": "off_topic"} for a request that isn't about events.
     Otherwise a dict with intent, reply, filters (query-parameter shape), notes,
-    events and the two history entries to append. Raises llm.LLMUnavailable, and llm.LLMInvalidResponse
+    the first SUGGESTION_LIMIT events, total (all matches) and the two history
+    entries to append. Raises llm.LLMUnavailable, and llm.LLMInvalidResponse
     when the intent is missing or unknown.
     """
     now = now or timezone.now()
@@ -216,13 +217,14 @@ def search(message, history, now=None, geocode=None, image=None, user=None):
     data, notes = to_form_data(raw_filters, geocode=geocode)
     form, data = validated_form(data, now)
     # Never "Not going" events (#84): the model cannot set include_not_going.
-    events = list(form.search(user=user))
+    events, total = ai_assistant.capped(form.search(user=user))
     return {
         "intent": INTENT_SEARCH,
         "reply": reply,
         "filters": data,
         "notes": notes,
         "events": events,
+        "total": total,
         "history": [
             # Only the text is remembered; the image is never stored, even in the session.
             {"role": "user", "content": f"[Image attached] {message}" if image else message},

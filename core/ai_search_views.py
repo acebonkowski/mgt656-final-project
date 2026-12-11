@@ -17,6 +17,7 @@ from core import ai_assistant, ai_limits, ai_search, llm
 from core.models import AIUsage
 from core.photo_storage import StorageUnavailable
 from core.photo_validation import validate_event_photo
+from core.search import EventSearchForm
 from core.search_views import events_json
 
 logger = logging.getLogger(__name__)
@@ -84,7 +85,9 @@ def ai_search_view(request):
             "filters": {},
             "notes": [],
             "count": 0,
+            "total": 0,
             "events": [],
+            "view_all": False,
         })
 
     history = (history + result["history"])[-ai_search.MAX_HISTORY_MESSAGES:]
@@ -96,7 +99,45 @@ def ai_search_view(request):
         "filters": result["filters"],
         "notes": result["notes"],
         "count": len(events),
+        "total": result["total"],
         "events": events,
+        # More than fit: "View all" opens the filters with the same search (#172).
+        "view_all": result["total"] > len(events),
+    })
+
+
+@login_required
+@never_cache
+@require_POST
+def ai_suggest_view(request):
+    """POST kind=find|today|weekend|friends [+ find filters] -> the capped events (#172).
+
+    Fixed server-side rules, never the model: no OpenRouter call, no usage
+    limit and no AIUsage row, so the buttons work when the AI is down or used up.
+    """
+    kind = request.POST.get("kind", "")
+    if kind not in ai_assistant.SUGGESTION_KINDS:
+        return error("Choose one of the suggestions.", 400)
+
+    filters = ai_assistant.suggestion_filters(kind, request.POST)
+    if filters is None:
+        return error(ai_assistant.FIND_REQUIRED, 400)
+    form = EventSearchForm(filters, now=timezone.now())
+    if not form.is_valid():
+        errors = {field: [str(message) for message in messages]
+                  for field, messages in form.errors.items()}
+        return error(" ".join(" ".join(messages) for messages in errors.values()), 400,
+                     errors=errors)
+    events, total = ai_assistant.capped(form.search(user=request.user))
+    events = events_json(events, request.user)
+    return JsonResponse({
+        "kind": kind,
+        "reply": "" if total else ai_assistant.EMPTY_LIST,
+        "filters": filters,
+        "count": len(events),
+        "total": total,
+        "events": events,
+        "view_all": total > len(events),
     })
 
 

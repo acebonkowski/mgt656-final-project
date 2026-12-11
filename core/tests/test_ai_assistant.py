@@ -8,8 +8,10 @@ OpenRouter or the network. Texts come from core.ai_assistant, never copies.
 
 import json
 import re
+from datetime import datetime, timedelta
 from html import unescape
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -22,6 +24,7 @@ from core.tests.test_ai_search import CONFIGURED, NO_FILTERS, make_event, model_
 from core.tests.test_search_panel import static_source
 
 URL = "/events/search/ai/"
+NY = ZoneInfo("America/New_York")
 User = get_user_model()
 
 
@@ -279,3 +282,184 @@ class FailureReengagesTests(TestCase):
         self.assertIn('var failed = Boolean(last && last.role === "error");', source)
         self.assertIn("aiReengage.hidden = !failed;", source)
         self.assertIn('data.intent === "off_topic"', source)
+
+
+SUGGEST_URL = "/events/search/ai/suggest/"
+# A Wednesday at noon in New Haven: today is Dec 9, the weekend is Dec 12-13.
+NOW = datetime(2026, 12, 9, 12, 0, tzinfo=NY)
+
+
+def event_at(name, start, hours=2, **fields):
+    values = {
+        "image": "events/1/test.jpg", "name": name, "description": "Something happening",
+        "category": "music_performance", "start_at": start, "end_at": start + timedelta(hours=hours),
+        "location": "Yale Commons", "latitude": "41.308300", "longitude": "-72.927900",
+        "price": "0", "link": "https://example.com/event",
+    }
+    values.update(fields)
+    return Event.objects.create(**values)
+
+
+def at(day, hour, minute=0):
+    return datetime(2026, 12, day, hour, minute, tzinfo=NY)
+
+
+class FrozenNowMixin:
+    """Every timezone.now() in the request (views, search, forms) returns NOW."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch("django.utils.timezone.now", return_value=NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+@override_settings(**CONFIGURED)
+class SuggestEndpointTests(FrozenNowMixin, TestCase):
+    """B3, D3: the buttons search with fixed rules, never the model."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = make_user("sug-user@yale.edu", "alexk")
+        self.client.force_login(self.user)
+        chat = mock.patch("core.ai_search.llm.chat_json")
+        self.chat_json = chat.start()
+        self.addCleanup(chat.stop)
+        client = mock.patch("core.llm.OpenAI")
+        self.openai = client.start()
+        self.addCleanup(client.stop)
+
+    def suggest(self, kind, **data):
+        return self.client.post(SUGGEST_URL, {"kind": kind, **data})
+
+    def names(self, response):
+        self.assertEqual(response.status_code, 200, response.content)
+        return [e["name"] for e in response.json()["events"]]
+
+    def test_requires_login_post_and_a_known_kind(self):
+        self.assertEqual(self.client.get(SUGGEST_URL).status_code, 405)
+        self.assertEqual(self.suggest("poem").status_code, 400)
+        self.client.logout()
+        response = self.suggest("today")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response["Location"])
+
+    # T11
+    def test_today_lists_only_todays_events_the_user_may_see(self):
+        stranger = make_user("stranger@yale.edu", "stranger")
+        event_at("Ended This Morning", at(9, 8), hours=1)
+        event_at("Lunch Concert", at(9, 13))
+        event_at("Started Yesterday, Still On", at(8, 20), hours=24)
+        event_at("Late Show", at(9, 23), hours=2)  # starts today, ends tomorrow
+        event_at("Tomorrow's Show", at(10, 13))
+        event_at("Hidden Party", at(9, 18), creator=stranger, visibility=Event.Visibility.FRIENDS)
+        response = self.suggest("today")
+        self.assertEqual(self.names(response),
+                         ["Started Yesterday, Still On", "Lunch Concert", "Late Show"])
+        data = response.json()
+        self.assertEqual(data["filters"], {"when": "today"})
+        self.assertEqual(data["reply"], "")
+        self.assertEqual((data["count"], data["total"], data["view_all"]), (3, 3, False))
+
+    # T12
+    def test_weekend_lists_only_weekend_events(self):
+        event_at("Friday Night", at(11, 20))
+        event_at("Saturday Brunch", at(12, 11))
+        event_at("Sunday Matinee", at(13, 14))
+        event_at("Monday Talk", at(14, 12))
+        response = self.suggest("weekend")
+        self.assertEqual(self.names(response), ["Saturday Brunch", "Sunday Matinee"])
+        self.assertEqual(response.json()["filters"], {"when": "weekend"})
+
+    # T13 and T10 (the buttons work when the AI is off)
+    def test_no_model_call_and_no_usage_row(self):
+        event_at("Lunch Concert", at(9, 13))
+        for kind, data in (("today", {}), ("weekend", {}), ("find", {"category": "music_performance"})):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.suggest(kind, **data).status_code, 200)
+        with override_settings(OPENROUTER_API_KEY="", OPENROUTER_MODEL=""):
+            self.assertEqual(self.names(self.suggest("today")), ["Lunch Concert"])
+        self.chat_json.assert_not_called()
+        self.openai.assert_not_called()
+        self.assertFalse(AIUsage.objects.exists())
+
+    def test_buttons_still_work_after_the_ai_limit_is_reached(self):
+        event_at("Lunch Concert", at(9, 13))
+        with override_settings(AI_SEARCH_DAILY_LIMIT=0):
+            self.assertEqual(self.client.post(URL, {"message": "jazz"}).status_code, 429)
+            self.assertEqual(self.names(self.suggest("today")), ["Lunch Concert"])
+
+    # T14
+    def test_find_without_any_filter_is_refused(self):
+        for data in ({}, {"category": "", "date_from": " ", "time_to": ""}):
+            response = self.suggest("find", **data)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json()["error"], ai_assistant.FIND_REQUIRED)
+
+    # T15
+    def test_find_with_only_a_category_a_date_or_a_time(self):
+        event_at("Film Night", at(22, 19), category="art_film_exhibits")
+        event_at("Morning Run", at(15, 7), category="sports_outdoors_wellness")
+        event_at("Noon Concert", at(16, 12))
+
+        response = self.suggest("find", category="art_film_exhibits")
+        self.assertEqual(self.names(response), ["Film Night"])
+        self.assertEqual(response.json()["filters"], {"category": ["art_film_exhibits"]})
+
+        response = self.suggest("find", date_from="2026-12-22")
+        self.assertEqual(self.names(response), ["Film Night"])
+        self.assertEqual(response.json()["filters"], {"date_from": "2026-12-22"})
+
+        self.assertEqual(self.names(self.suggest("find", time_from="06:00", time_to="08:00")),
+                         ["Morning Run"])
+        self.assertEqual(self.names(self.suggest("find", category="art_film_exhibits",
+                                                 date_from="2026-12-22", date_to="2026-12-22")),
+                         ["Film Night"])
+
+    # T16
+    def test_find_with_invalid_values_uses_the_forms_errors(self):
+        response = self.suggest("find", date_from="2026-12-22", date_to="2026-12-20")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"], "End date can't be before the start date.")
+        response = self.suggest("find", category="poems")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("category", response.json()["errors"])
+
+    # T17
+    def test_seven_matches_list_the_earliest_five_and_offer_view_all(self):
+        for hour in (21, 15, 19, 13, 17, 14, 20):  # created out of order
+            event_at(f"Concert {hour}", at(12, hour))
+        data = self.suggest("weekend").json()
+        self.assertEqual([e["name"] for e in data["events"]],
+                         ["Concert 13", "Concert 14", "Concert 15", "Concert 17", "Concert 19"])
+        self.assertEqual((data["count"], data["total"], data["view_all"]), (5, 7, True))
+
+    # T18
+    def test_exactly_five_has_no_view_all_and_none_says_no_events_match(self):
+        for hour in range(13, 18):
+            event_at(f"Concert {hour}", at(12, hour))
+        data = self.suggest("weekend").json()
+        self.assertEqual((data["count"], data["total"], data["view_all"]), (5, 5, False))
+
+        data = self.suggest("find", category="faith_spirituality").json()
+        self.assertEqual(data["reply"], ai_assistant.EMPTY_LIST)
+        self.assertEqual((data["events"], data["count"], data["view_all"]), ([], 0, False))
+
+    # T19
+    def test_ai_answers_are_capped_the_same_way_but_manual_search_is_not(self):
+        for hour in range(13, 20):
+            event_at(f"Concert {hour}", at(12, hour))
+        self.chat_json.return_value = model_output(when="weekend")
+        data = self.client.post(URL, {"message": "concerts this weekend"}).json()
+        self.assertEqual([e["name"] for e in data["events"]], [f"Concert {h}" for h in range(13, 18)])
+        self.assertEqual((data["count"], data["total"], data["view_all"]), (5, 7, True))
+        # View All opens the filters with exactly these filters; manual search lists all 7.
+        manual = self.client.get("/events/search/", data["filters"]).json()
+        self.assertEqual(manual["count"], 7)
+        self.assertEqual(len(manual["events"]), 7)
+
+    def test_view_all_uses_the_same_filters_the_answer_returned(self):
+        source = static_source("core/search.js")
+        self.assertIn("viewAll.addEventListener(\"click\", function () { editInFilters(entry.filters); });",
+                      source)
+        self.assertIn("if (entry.view_all) {", source)
