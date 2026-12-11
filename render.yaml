@@ -42,6 +42,8 @@ services:
         sync: false
       - key: SUPABASE_PHOTO_BUCKET
         value: profile-photos
+      - key: SUPABASE_EVENT_PHOTO_BUCKET # must differ from SUPABASE_PHOTO_BUCKET (#155)
+        value: event-photos
       - key: AGGREGATOR_TOKEN
         generateValue: true
       - key: AGGREGATOR_IMPORT_ON_STARTUP
@@ -95,6 +97,8 @@ services:
         sync: false
       - key: SUPABASE_PHOTO_BUCKET
         value: profile-photos
+      - key: SUPABASE_EVENT_PHOTO_BUCKET # must differ from SUPABASE_PHOTO_BUCKET (#155)
+        value: event-photos
       - key: AGGREGATOR_TOKEN
         generateValue: true
       - key: AGGREGATOR_IMPORT_ON_STARTUP

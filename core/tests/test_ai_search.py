@@ -26,7 +26,7 @@ NO_FILTERS = {"q": None, "categories": [], "when": None, "date_from": None, "dat
 
 
 def model_output(reply="Here are some jazz events.", **filters):
-    return {"reply": reply, "filters": {**NO_FILTERS, **filters}}
+    return {"intent": "search", "reply": reply, "filters": {**NO_FILTERS, **filters}}
 
 
 def fake_completion(content):
@@ -152,7 +152,7 @@ class AiSearchEndpointTests(TestCase):
         self.assertEqual(len(data["events"]), 1)
 
     def test_missing_reply_gets_a_default(self):
-        self.chat_json.return_value = {"reply": "  ", "filters": NO_FILTERS}
+        self.chat_json.return_value = {"intent": "search", "reply": "  ", "filters": NO_FILTERS}
         self.assertEqual(self.post().json()["reply"], ai_search.DEFAULT_REPLY)
 
     # --- Failures -------------------------------------------------------------------

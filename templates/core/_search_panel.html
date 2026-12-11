@@ -4,6 +4,7 @@
          data-popup-url="{% url 'event_detail_popup' 0 %}"
          data-ai-url="{% url 'ai_search' %}"
          data-ai-reset-url="{% url 'ai_search_reset' %}"
+         data-ai-suggest-url="{% url 'ai_suggest' %}"
          data-save-url="{% url 'save_search' %}"
          {% if edit_search %}data-edit-id="{{ edit_search.pk }}" data-edit-label="{{ edit_search.label }}"
          data-update-url="{% url 'update_saved_search' edit_search.pk %}"{% endif %}
@@ -173,11 +174,51 @@
     </div>
     <div id="search-ai-body" class="search-ai-body">
       <ol id="search-ai-log" class="search-ai-log" role="log" aria-live="polite" aria-label="Conversation">
-        <li class="search-ai-message search-ai-message--ai search-ai-intro">
-          Hi! Tell me what you're in the mood for, like &ldquo;live music this weekend&rdquo; or
-          &ldquo;free food near campus tomorrow&rdquo;, and I'll find matching events.
-        </li>
+        <li class="search-ai-message search-ai-message--ai search-ai-intro">{{ assistant.greeting }}</li>
       </ol>
+      {% comment %}Suggestions (#172): under the greeting while the chat is empty, and
+         again after a refusal or a failure. They never call the AI.{% endcomment %}
+      <div id="search-ai-suggest" class="search-ai-suggest">
+        <p id="search-ai-reengage" class="search-ai-message search-ai-message--ai search-ai-reengage" hidden>{{ assistant.reengage }}</p>
+        <div class="search-ai-suggestions" role="group" aria-label="Suggestions">
+          {% for item in assistant.suggestions %}
+            <button class="search-ai-suggestion" type="button" data-kind="{{ item.kind }}">{{ item.label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      {% comment %}"Find an event" (#172): the filters' category list and the date and
+         start-time inputs. At least one is required, here and on the server.{% endcomment %}
+      <form id="search-ai-find" class="search-ai-find" novalidate hidden>
+        <div class="search-field-row">
+          <label for="search-ai-find-category">Category</label>
+          <select id="search-ai-find-category">
+            <option value="">Any</option>
+            {% for value, label in categories %}
+              <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="search-field-row" role="group" aria-labelledby="search-ai-find-date-label">
+          <span id="search-ai-find-date-label" class="search-row-label">Date</span>
+          <div class="search-control search-time-control">
+            <label class="search-time-line"><span class="search-time-word">From</span>
+              <input id="search-ai-find-date-from" type="date"></label>
+            <label class="search-time-line"><span class="search-time-word">To</span>
+              <input id="search-ai-find-date-to" type="date"></label>
+          </div>
+        </div>
+        <div class="search-field-row" role="group" aria-labelledby="search-ai-find-time-label">
+          <span id="search-ai-find-time-label" class="search-row-label">Start Time</span>
+          <div class="search-control search-time-control">
+            <span class="search-time-line"><span class="search-time-word">From</span>
+              {% include "core/widgets/time12.html" with id="search-ai-find-time-from" label="Earliest start time" %}</span>
+            <span class="search-time-line"><span class="search-time-word">To</span>
+              {% include "core/widgets/time12.html" with id="search-ai-find-time-to" label="Latest start time" %}</span>
+          </div>
+        </div>
+        <p id="search-ai-find-error" class="search-message search-error" role="alert" hidden></p>
+        <button id="search-ai-find-submit" class="search-submit" type="submit">Find Events</button>
+      </form>
       <ol id="search-ai-results" class="search-results" aria-label="AI search results"></ol>
     </div>
     {# Shared by all input modes: attached image, notices, live transcript (#36). #}
@@ -224,6 +265,8 @@
       </div>
     </form>
   </section>
+
+  {{ assistant|json_script:"search-ai-texts" }}
 
   {# Outside the form so it also shows while the panel is collapsed. #}
   <button id="search-this-area" class="search-this-area" type="button" hidden>Search This Area</button>

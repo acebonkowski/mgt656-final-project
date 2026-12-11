@@ -247,6 +247,7 @@ class SaveSearchEndpointTests(SavedSearchTestCase):
         with mock.patch("core.ai_search.llm.chat_json") as chat_json, \
                 mock.patch("core.ai_search.geocoding.search", return_value=[]):
             chat_json.return_value = {
+                "intent": "search",
                 "reply": "Looking for jazz.",
                 "filters": {**NO_FILTERS, "q": "jazz", "categories": ["music_performance"]},
             }
