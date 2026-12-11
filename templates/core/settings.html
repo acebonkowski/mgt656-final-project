@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="{% static 'core/map.css' %}">
   <link rel="stylesheet" href="{% static 'core/event.css' %}">
   <link rel="stylesheet" href="{% static 'core/profile_menu.css' %}">
-  <link rel="stylesheet" href="{% static 'core/settings.css' %}">
+  <link rel="stylesheet" href="{% static 'core/settings.css' %}?v=settings-168">
   <script src="{% static 'core/profile_menu.js' %}" defer></script>
-  <script src="{% static 'core/settings.js' %}" defer></script>
+  <script src="{% static 'core/settings.js' %}?v=settings-168" defer></script>
   {% include "branding/favicon.html" %}
 </head>
 <body class="event-detail-page">
@@ -23,48 +23,60 @@
 
     <section aria-labelledby="photo-heading" class="settings-section">
       <h2 id="photo-heading">Profile picture</h2>
-      <img class="settings-avatar" id="settings-photo" width="96" height="96"
-           data-default="{% static 'core/bulldog.svg' %}"
-           src="{% if profile.photo_reference %}{% url 'profile_photo' %}{% else %}{% static 'core/bulldog.svg' %}{% endif %}"
-           alt="{% if profile.photo_reference %}Your profile picture{% else %}Default Bulldog profile picture{% endif %}">
-      {% if profile.username %}
-      <p class="settings-username" id="settings-username">@{{ profile.username }}</p>
-      <a class="settings-tertiary" href="{% url 'username' %}?next={% url 'settings' %}">Edit username</a>
-      {% endif %}
-      <form id="photo-form" method="post" action="{% url 'profile_photo' %}" enctype="multipart/form-data">
+      <form id="photo-form" method="post" action="{% url 'profile_photo' %}" enctype="multipart/form-data"
+            data-has-photo="{{ profile.photo_reference|yesno:'true,false' }}">
         {% csrf_token %}
-        <input type="hidden" name="action" value="upload">
-        <label for="photo-file">Choose a JPEG or PNG, maximum 5 MB</label>
-        <input type="file" id="photo-file" name="photo" accept="image/jpeg,image/png" required>
-        <button type="submit" id="photo-save">Save picture</button>
+        <div class="settings-photo-square">
+          <img id="settings-photo" width="192" height="192"
+               {% if profile.photo_reference %}src="{% url 'profile_photo' %}"{% else %}hidden{% endif %}
+               alt="Your profile picture">
+          <span id="photo-unavailable" hidden>Photo unavailable</span>
+          <button type="button" id="photo-add" aria-label="Add Profile Picture" aria-describedby="photo-help"
+                  {% if profile.photo_reference %}hidden{% endif %}>
+            <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button type="button" id="photo-edit" aria-label="Edit Profile Picture" aria-expanded="false"
+                  aria-controls="photo-menu" {% if not profile.photo_reference %}hidden{% endif %}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+          <div id="photo-menu" role="group" aria-label="Profile Picture Actions" hidden>
+            <button type="button" id="photo-replace">Replace</button>
+            <button type="button" id="photo-remove">Delete</button>
+          </div>
+        </div>
+        <input type="file" id="photo-file" name="photo" accept="image/jpeg,image/png" hidden>
+        <p id="photo-help" class="settings-photo-help">JPEG or PNG, maximum 5 MB</p>
+        <noscript><p>Enable JavaScript to change your profile picture.</p></noscript>
       </form>
       <p id="photo-status" role="status" aria-live="polite"></p>
+      {% if profile.username %}
+      <div class="settings-identity">
+        <p class="settings-username" id="settings-username">@{{ profile.username }}</p>
+        <a class="settings-tertiary" href="{% url 'username' %}?next={% url 'settings' %}">Edit username</a>
+      </div>
+      {% endif %}
     </section>
 
     <section aria-labelledby="visibility-heading" class="settings-section">
       <h2 id="visibility-heading">Who can see the events I am going to</h2>
       <form method="post" action="{% url 'settings' %}" id="visibility-form">
         {% csrf_token %}
-        <fieldset>
-          <legend class="visually-hidden">Attendance visibility</legend>
+        <label class="visually-hidden" for="attendance-visibility">Attendance visibility</label>
+        <select id="attendance-visibility" name="attendance_visibility">
           {% for value, label in choices %}
-          <label class="settings-choice">
-            <input type="radio" name="attendance_visibility" value="{{ value }}"
-                   {% if value == profile.attendance_visibility %}checked{% endif %}>
-            {{ label }}
-          </label>
+          <option value="{{ value }}"{% if value == profile.attendance_visibility %} selected{% endif %}>{{ label }}</option>
           {% endfor %}
-        </fieldset>
+        </select>
         {% if error %}<p class="settings-error" role="alert">{{ error }}</p>{% endif %}
         {% if saved %}<p class="settings-saved" role="status">Saved.</p>{% endif %}
-        <button type="submit">Save</button>
+        <button type="submit" class="settings-primary">Save</button>
       </form>
     </section>
 
     <section aria-labelledby="delete-heading" class="settings-section settings-danger">
       <h2 id="delete-heading">Delete account</h2>
       <p>This permanently deletes your account and logs you out.</p>
-      <a class="settings-delete-link" href="{% url 'delete_account' %}">Delete my account…</a>
+      <a class="settings-delete-link settings-danger-button" href="{% url 'delete_account' %}">Delete account</a>
     </section>
   </main>
 </body>
