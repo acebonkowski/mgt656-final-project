@@ -90,6 +90,8 @@ these separately on each Render service, using that environment's Supabase proje
 - `SUPABASE_STORAGE_URL`: project base URL, e.g. `https://<ref>.supabase.co`.
 - `SUPABASE_STORAGE_KEY`: legacy `service_role` key; server-only.
 - `SUPABASE_PHOTO_BUCKET`: defaults to `profile-photos`.
+- `SUPABASE_EVENT_PHOTO_BUCKET`: defaults to `event-photos`; must differ from
+  `SUPABASE_PHOTO_BUCKET`. Both services set it in `render.yaml`.
 
 Then run, once per environment, with its own configuration:
 
