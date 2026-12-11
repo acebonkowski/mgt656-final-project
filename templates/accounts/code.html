@@ -1,6 +1,6 @@
 {% extends "accounts/base.html" %}
 {% load static %}
-{% block title %}Code was sent · Yale Events{% endblock %}
+{% block title %}Code was sent · {{ app_name }}{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'accounts:welcome' %}" aria-label="Back: Change Your Email Address">&larr;</a>
   <h1>Code Was Sent.</h1>

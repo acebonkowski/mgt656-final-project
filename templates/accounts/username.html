@@ -1,5 +1,5 @@
 {% extends "accounts/base.html" %}
-{% block title %}{% if is_change %}Change Username{% else %}Choose a Username{% endif %} · Yale Events{% endblock %}
+{% block title %}{% if is_change %}Change Username{% else %}Choose a Username{% endif %} · {{ app_name }}{% endblock %}
 {% block content %}
   {# Back to Friends at the top (#128); first-time choosers have no Friends page to go back to. #}
   {% if is_change %}<a class="back" href="{% url 'friends' %}" aria-label="Back to Friends">&larr;</a>{% endif %}
