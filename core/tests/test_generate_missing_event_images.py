@@ -116,6 +116,20 @@ class GenerateMissingEventImagesTests(TestCase):
         output = self.run_command("--dry-run")
         self.assertIn("Will generate up to 2", output)
 
+    @override_settings(SUPABASE_EVENT_PHOTO_BUCKET="event-photos-check")
+    def test_output_names_the_target_bucket_first(self):
+        for args in ((), ("--dry-run",)):
+            with self.subTest(args=args):
+                output = self.run_command(*args)
+                self.assertTrue(output.startswith("Target bucket: event-photos-check\n"), output)
+
+    @override_settings(SUPABASE_EVENT_PHOTO_BUCKET="event-photos-check")
+    def test_uploads_go_to_the_named_bucket(self):
+        self.run_command()
+        self.assertTrue(self.upload.called)
+        for call in self.upload.call_args_list:
+            self.assertEqual(call.kwargs.get("bucket"), "event-photos-check")
+
     def test_limit_caps_the_ai_calls(self):
         output = self.run_command("--limit", "1")
         self.assertEqual(self.create.call_count, 1)

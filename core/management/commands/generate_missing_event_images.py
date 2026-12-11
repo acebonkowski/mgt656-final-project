@@ -8,6 +8,7 @@ shared Yale illustration style (#122) and stops at the app-wide daily AI cap
 
 import logging
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -41,6 +42,8 @@ class Command(BaseCommand):
                             help="Make at most this many AI image calls.")
 
     def handle(self, *args, **options):
+        # Printed first, also on --dry-run, so a wrong local .env value shows before any upload (#155).
+        self.stdout.write(f"Target bucket: {settings.SUPABASE_EVENT_PHOTO_BUCKET}")
         now = timezone.now()
         limit = options["limit"]
         events = list(missing_image_events(now).only("pk", "name", "description", "start_at", "image"))
