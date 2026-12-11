@@ -862,13 +862,16 @@
       });
       item.appendChild(list);
     }
-    // A suggestion with no events says so in its reply (from the server); no footer.
-    if (entry.kind && !entry.count) return item;
+    // Suggestions say how many they found in their message (#192): no count box,
+    // and a footer only for View All.
+    if (entry.kind && !entry.view_all) return item;
     var footer = document.createElement("div");
     footer.className = "search-ai-footer";
-    var count = document.createElement("span");
-    count.textContent = countLabel(entry);
-    footer.appendChild(count);
+    if (!entry.kind) {
+      var count = document.createElement("span");
+      count.textContent = countLabel(entry);
+      footer.appendChild(count);
+    }
     // At most five events are listed (#172); View All opens the filters with
     // exactly this search, which lists every match.
     if (entry.view_all) {

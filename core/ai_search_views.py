@@ -124,7 +124,7 @@ def ai_suggest_view(request):
         events = events_json(events, request.user)
         return JsonResponse({
             "kind": kind,
-            "reply": "" if events else ai_assistant.EMPTY_FRIENDS,
+            "reply": ai_assistant.suggestion_reply(kind, len(events), total),
             "filters": {},
             "count": len(events),
             "total": total,
@@ -145,7 +145,7 @@ def ai_suggest_view(request):
     events = events_json(events, request.user)
     return JsonResponse({
         "kind": kind,
-        "reply": "" if total else ai_assistant.EMPTY_LIST,
+        "reply": ai_assistant.suggestion_reply(kind, len(events), total),
         "filters": filters,
         "count": len(events),
         "total": total,
