@@ -72,6 +72,27 @@ class SeedCommandTests(TestCase):
         self.assertTrue(User.objects.get(username=settings.GRADER_ADMIN_EMAIL).is_superuser)
         self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
 
+    def test_admin_grader_is_named_kyle_jensen_and_member_keeps_demo_name(self):
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_MEMBER_EMAIL).display_name,
+                         "Demo student")
+
+    def test_old_admin_default_name_is_replaced(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Demo administrator")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+
+    def test_a_name_the_admin_chose_is_kept(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Prof. Jensen")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Prof. Jensen")
+
     @override_settings(GRADER_FIXED_OTP="")
     def test_warns_when_fixed_code_is_missing(self):
         _, err = run_seed()
