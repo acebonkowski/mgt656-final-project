@@ -27,6 +27,10 @@
            data-default="{% static 'core/bulldog.svg' %}"
            src="{% if profile.photo_reference %}{% url 'profile_photo' %}{% else %}{% static 'core/bulldog.svg' %}{% endif %}"
            alt="{% if profile.photo_reference %}Your profile picture{% else %}Default Bulldog profile picture{% endif %}">
+      {% if profile.username %}
+      <p class="settings-username" id="settings-username">@{{ profile.username }}</p>
+      <a class="settings-tertiary" href="{% url 'username' %}?next={% url 'settings' %}">Edit username</a>
+      {% endif %}
       <form id="photo-form" method="post" action="{% url 'profile_photo' %}" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="action" value="upload">
