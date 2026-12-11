@@ -12,12 +12,12 @@
           {% include "branding/logo.html" %}
         {% else %}
           <img src="{% static 'core/bulldog.svg' %}" width="44" height="44" alt="">
-          <span>{{ app_name }}</span>
         {% endif %}
+        <span>{{ app_name }}</span>
       </div>
       <div class="landing-copy">
         <h2 id="landing-headline">Your Next Favorite Night Starts Here.</h2>
-        <p>Every talk, show, workshop and social across New Haven and Yale on one map. Ask our AI what is
+        <p>Every talk, show, workshop and social across New Haven and Yale on one map. Ask Dan what is
           on, see what your friends are going to, and never miss the good stuff again.</p>
       </div>
       <a class="primary landing-discover" href="{% url 'accounts:welcome' %}?start=1">Discover now</a>

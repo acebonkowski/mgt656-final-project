@@ -75,6 +75,51 @@ class SeedCommandTests(TestCase):
         self.assertTrue(User.objects.get(username=settings.GRADER_ADMIN_EMAIL).is_superuser)
         self.assertEqual(Profile.objects.filter(onboarding_complete=True).count(), USERS)
 
+    def test_admin_grader_is_named_kyle_jensen_and_member_keeps_demo_name(self):
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_MEMBER_EMAIL).display_name,
+                         "Demo student")
+
+    def test_old_admin_default_name_is_replaced(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Demo administrator")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Kyle Jensen")
+
+    def test_a_name_the_admin_chose_is_kept(self):
+        run_seed()
+        Profile.objects.filter(user__username=settings.GRADER_ADMIN_EMAIL).update(display_name="Prof. Jensen")
+        run_seed()
+        self.assertEqual(Profile.objects.get(user__username=settings.GRADER_ADMIN_EMAIL).display_name,
+                         "Prof. Jensen")
+
+    def test_rerunning_seed_keeps_a_logged_in_grader_logged_in(self):
+        """#184: every app start runs the seed; it must not end grader sessions."""
+        run_seed()
+        self.client.post("/login/", {"email": settings.GRADER_MEMBER_EMAIL})
+        self.client.post("/login/code/", {"code": "135790"})
+        self.assertEqual(self.client.get("/map/").status_code, 200)
+        run_seed()
+        self.assertEqual(self.client.get("/map/").status_code, 200)
+
+    def test_rerunning_seed_keeps_the_existing_unusable_password_hash(self):
+        run_seed()
+        before = dict(User.objects.values_list("username", "password"))
+        run_seed()
+        self.assertEqual(dict(User.objects.values_list("username", "password")), before)
+
+    def test_a_usable_grader_password_is_made_unusable(self):
+        run_seed()
+        member = User.objects.get(username=settings.GRADER_MEMBER_EMAIL)
+        member.set_password("not-allowed-here")
+        member.save()
+        run_seed()
+        member.refresh_from_db()
+        self.assertFalse(member.has_usable_password())
+
     @override_settings(GRADER_FIXED_OTP="")
     def test_warns_when_fixed_code_is_missing(self):
         _, err = run_seed()

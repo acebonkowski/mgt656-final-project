@@ -64,6 +64,21 @@ WEEKDAY_EVENTS = [
 DEMO_EVENT_COUNT = len(WEEKEND_EVENTS) + 1 + len(WEEKDAY_EVENTS) + 1  # + today + stranger's party
 
 
+ADMIN_DISPLAY_NAME = "Kyle Jensen"
+OLD_ADMIN_DISPLAY_NAME = "Demo administrator"
+
+
+def _keep_password_unusable(user):
+    """Make the password unusable without replacing a hash that already is (#184).
+
+    `set_unusable_password()` writes a new random hash each time, and Django ties
+    every session to that hash. The seed runs on every app start, so calling it
+    unconditionally logged out everyone using the grader accounts.
+    """
+    if user.has_usable_password():
+        user.set_unusable_password()
+
+
 class Command(BaseCommand):
     help = "Create or update demo data and the grader accounts (safe to run more than once)."
 
@@ -92,11 +107,15 @@ class Command(BaseCommand):
         user.is_active = True
         user.is_staff = is_admin
         user.is_superuser = is_admin
-        user.set_unusable_password()
+        _keep_password_unusable(user)
         user.save()
         profile, _ = Profile.objects.get_or_create(user=user)
-        if not profile.display_name:
-            profile.display_name = "Demo administrator" if is_admin else "Demo student"
+        if is_admin:
+            # Real name (#186): replaces the old default but keeps a name chosen in the app.
+            if profile.display_name in ("", OLD_ADMIN_DISPLAY_NAME):
+                profile.display_name = ADMIN_DISPLAY_NAME
+        elif not profile.display_name:
+            profile.display_name = "Demo student"
         self._set_username(profile, ADMIN_USERNAME if is_admin else MEMBER_USERNAME)
         if not profile.program_id:
             profile.program = Program.objects.get(
@@ -243,7 +262,7 @@ class Command(BaseCommand):
         user, _ = get_user_model().objects.get_or_create(username=email, defaults={"email": email})
         user.email = email
         user.is_active = True
-        user.set_unusable_password()  # demo people only, never logged in
+        _keep_password_unusable(user)  # demo people only, never logged in
         user.save()
         profile, _ = Profile.objects.get_or_create(user=user)
         profile.display_name = profile.display_name or display_name
