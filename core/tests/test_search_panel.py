@@ -411,6 +411,13 @@ class AiVoiceTests(TestCase):
         self.assertIn("aiTranscript.textContent = (heard + interim).trim();", self.source)
         self.assertIn("sendToAi(text);  // the transcript becomes a chat message", self.source)
 
+    def test_suggestion_answers_have_no_count_box(self):
+        """#192: suggestions state their count in the message; the footer is only for View All."""
+        entry = self.source.split("function aiEntry(entry) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("if (entry.kind && !entry.view_all) return item;", entry)
+        count = entry.split("if (!entry.kind) {", 1)[1].split("}", 1)[0]
+        self.assertIn("countLabel(entry)", count)  # only the AI's own answers show a count
+
     def test_replies_are_spoken_only_in_voice_mode_and_when_not_muted(self):
         speak = self.source.split("function speak(text) {", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn('if (aiInputMode !== "voice" || muted || !text || !window.speechSynthesis) return;', speak)

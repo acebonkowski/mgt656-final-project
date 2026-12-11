@@ -41,6 +41,17 @@ SUGGESTION_KINDS = [kind for kind, _ in SUGGESTIONS]
 # Most events one answer lists; "View all" opens the rest in the filters.
 SUGGESTION_LIMIT = 5
 
+# Every suggestion answer comes with a message (#192). "{where}" is "today",
+# "this weekend" or "that match"; the friends' list never mentions a total (#172).
+FOUND_ONE = "I found 1 event {where}."
+FOUND_MANY = "I found {total} events {where}."
+FIRST_SHOWN = " Here are the first {shown}."
+FRIENDS_ONE = "Here's the next event your friends are going to."
+FRIENDS_MANY = "Here are the next {shown} events your friends are going to."
+NONE_TODAY = "There are no events today."
+NONE_WEEKEND = "There are no events this weekend."
+SUGGESTION_WHERE = {"today": "today", "weekend": "this weekend", "find": "that match"}
+
 
 def display_username(user):
     """The user's Profile.username, or "there" when it is blank or missing."""
@@ -73,6 +84,23 @@ def client_texts(user):
         "limit": SUGGESTION_LIMIT,
         "suggestions": [{"kind": kind, "label": label} for kind, label in SUGGESTIONS],
     }
+
+
+def suggestion_reply(kind, shown, total):
+    """The message that comes with a suggestion's events (#192), never empty."""
+    if kind == "friends":
+        if not shown:
+            return EMPTY_FRIENDS
+        return FRIENDS_ONE if shown == 1 else FRIENDS_MANY.format(shown=shown)
+    if not total:
+        return {"today": NONE_TODAY, "weekend": NONE_WEEKEND}.get(kind, EMPTY_LIST)
+    where = SUGGESTION_WHERE[kind]
+    if kind == "find" and total == 1:
+        where = "that matches"
+    reply = FOUND_ONE.format(where=where) if total == 1 else FOUND_MANY.format(total=total, where=where)
+    if total > shown:
+        reply += FIRST_SHOWN.format(shown=shown)
+    return reply
 
 
 def capped(events, limit=SUGGESTION_LIMIT):

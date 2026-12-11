@@ -359,7 +359,7 @@ class SuggestEndpointTests(FrozenNowMixin, TestCase):
                          ["Started Yesterday, Still On", "Lunch Concert", "Late Show"])
         data = response.json()
         self.assertEqual(data["filters"], {"when": "today"})
-        self.assertEqual(data["reply"], "")
+        self.assertEqual(data["reply"], "I found 3 events today.")  # #192
         self.assertEqual((data["count"], data["total"], data["view_all"]), (3, 3, False))
 
     # T12
@@ -515,7 +515,8 @@ class FriendsListTests(FrozenNowMixin, TestCase):
         event_at("Nobody's Friend", at(10, 14))
         self.assertEqual(self.names(), ["Hosted by A", "B Going"])
         data = self.friends()
-        self.assertEqual((data["filters"], data["view_all"], data["reply"]), ({}, False, ""))
+        self.assertEqual((data["filters"], data["view_all"]), ({}, False))
+        self.assertEqual(data["reply"], "Here are the next 2 events your friends are going to.")  # #192
 
     # T21
     def test_maybe_and_not_going_are_left_out(self):
@@ -620,3 +621,33 @@ class FriendsListTests(FrozenNowMixin, TestCase):
         response = self.client.post(SUGGEST_URL, {"kind": "friends"})
         self.assertEqual(response.status_code, 302)
         self.assertIn("login", response["Location"])
+
+
+class SuggestionReplyTests(TestCase):
+    """#192: every suggestion answer comes with a message; counts live in it."""
+
+    def test_counts_and_first_five(self):
+        reply = ai_assistant.suggestion_reply
+        self.assertEqual(reply("today", 1, 1), "I found 1 event today.")
+        self.assertEqual(reply("weekend", 4, 4), "I found 4 events this weekend.")
+        self.assertEqual(reply("weekend", 5, 7), "I found 7 events this weekend. Here are the first 5.")
+        self.assertEqual(reply("find", 1, 1), "I found 1 event that matches.")
+        self.assertEqual(reply("find", 5, 12), "I found 12 events that match. Here are the first 5.")
+
+    def test_friends_never_mention_a_total(self):
+        reply = ai_assistant.suggestion_reply
+        self.assertEqual(reply("friends", 1, 1), "Here's the next event your friends are going to.")
+        self.assertEqual(reply("friends", 5, 8), "Here are the next 5 events your friends are going to.")
+        self.assertNotIn("8", reply("friends", 5, 8))
+
+    def test_no_results_say_so_per_suggestion(self):
+        reply = ai_assistant.suggestion_reply
+        self.assertEqual(reply("today", 0, 0), "There are no events today.")
+        self.assertEqual(reply("weekend", 0, 0), "There are no events this weekend.")
+        self.assertEqual(reply("find", 0, 0), ai_assistant.EMPTY_LIST)
+        self.assertEqual(reply("friends", 0, 0), ai_assistant.EMPTY_FRIENDS)
+
+    def test_never_empty(self):
+        for kind in ai_assistant.SUGGESTION_KINDS:
+            for shown, total in ((0, 0), (1, 1), (5, 9)):
+                self.assertTrue(ai_assistant.suggestion_reply(kind, shown, total))
