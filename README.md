@@ -61,6 +61,8 @@ All configuration comes from environment variables. Nothing secret is committed.
 | `AI_SEARCH_PER_MINUTE_LIMIT` | no | AI search messages per user per minute. Defaults to `3` |
 | `AI_IMAGE_SEARCH_DAILY_LIMIT` | no | AI searches with an image per user per day. Defaults to `3` |
 | `AI_GLOBAL_DAILY_LIMIT` | no | AI calls per day for the whole app (protects the course credits; applies to graders too). Defaults to `200` |
+| `SUPABASE_PHOTO_BUCKET` | set by the blueprint | Private bucket for profile photos. Defaults to `profile-photos` |
+| `SUPABASE_EVENT_PHOTO_BUCKET` | set by the blueprint | Bucket for event images, `event-photos` on staging and production. Must differ from `SUPABASE_PHOTO_BUCKET`. Check it in a local `.env.*` file before running `generate_missing_event_images` against a deployed database |
 
 ## A/B test page
 
