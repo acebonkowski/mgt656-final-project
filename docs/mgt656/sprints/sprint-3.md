@@ -33,7 +33,7 @@ A small but instructive moment: the AI image backfill ([#123](https://github.com
 ## Backlog changes for next sprint
 - **Added:** [#155](https://github.com/acebonkowski/mgt656-final-project/issues/155), declare the event-photo bucket explicitly for staging and production.
 - **Moving to Sprint 4:** the AI safety and moderation spike [#40](https://github.com/acebonkowski/mgt656-final-project/issues/40), now that the social features it should cover have landed.
-- **Before the Sprint 4 A/B run:** delete our own test visits from production (carried over from Sprint 1).
+- **A/B test cleanup (carried over from Sprint 1):** skipped. The instructor's bot run had already happened, so we kept the data ([#171](https://github.com/acebonkowski/mgt656-final-project/issues/171)).
 - **Process:** sharing the Event model early paid off; many Sprint 3 stories ran in parallel worktrees. We will keep landing shared models first.
 
 ---
