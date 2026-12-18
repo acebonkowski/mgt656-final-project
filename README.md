@@ -1,6 +1,37 @@
-# mgt656-final-project
+# Dan's Plans
 
-Event discovery app for Yale graduate students (MGT656 final project). Django + PostgreSQL (Supabase), deployed on Render.
+**Find out what's happening in New Haven, see who's going, and go together.**
+
+Dan's Plans is an event discovery app for Yale graduate students. It puts every upcoming event in New Haven on one map: the student-run events on YaleConnect, the talks at SOM and the concerts on Ticketmaster, next to events that students create themselves. Friends can see each other's plans and invite each other. It was built by a team of five as the final project for MGT656 Software Management at the Yale School of Management.
+
+- **Staging:** https://mgt656-final-project-staging.onrender.com
+- **Production:** https://mgt656-final-project-y89o.onrender.com
+
+Both run on Render's free plan, so the first request after a quiet spell can take about a minute.
+
+## What you can do
+
+- **Explore the map.** Every event is a pin at its real address, with a category, a time, a price and an image. Pins show which friends are going.
+- **Search in your own words.** Ask the AI assistant something like "jazz this weekend near the Green", attach a photo of a poster, or speak your request. The assistant turns it into search filters and shows only real events from our database. It never makes events up. One tap gives Today's Events, This Weekend's Events or What Are My Friends Doing?, and these work even when the AI is unavailable.
+- **Save a search.** A saved search re-runs every day and shows new matches in a "Suggested" row.
+- **Create events.** Post your own event with a photo, and choose who can see it: everyone, your school, your program or only your friends.
+- **Go together.** Add friends by username or email, mark yourself Going, and send an event to friends as an invitation. You choose who can see which events you're going to.
+
+## How it works
+
+- **Events are imported automatically.** A daily job pulls upcoming events from YaleConnect, Yale SOM and Ticketmaster. It sorts them into categories (with an LLM only when the rules can't decide), places them on the map, and removes duplicates. It can also generate an AI image for each event, within a budget per run.
+- **The AI runs on our server only.** It is called through OpenRouter and must return structured output, which our search form validates. Every user has daily usage limits.
+- **The stack:** Django, PostgreSQL on Supabase, and Render for hosting, with separate staging and production environments. CI runs the tests and the linter on every pull request. Merging to `main` deploys staging, and production is promoted in a separate, deliberate step.
+
+More on the technical-challenge items and the testing strategy is in [docs/mgt656/technical.md](docs/mgt656/technical.md). Sprint reports and the retrospective are in [docs/mgt656/](docs/mgt656/).
+
+## Team
+
+Gowri Balagopal Warrier, Harshita Srivastava, Khushbu Dhingra, Tung Trinh and Ace Bonkowski.
+
+---
+
+The rest of this README is for developers.
 
 Onboarding now shares the authentication profile, seeds provisional Yale degree
 choices, and supports private object-storage photos. See
